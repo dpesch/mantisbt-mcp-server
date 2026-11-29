@@ -14,6 +14,7 @@ import { applyMonitorChanges } from './monitors.js';
 import { firstIssue, type IssueEnvelope } from '../issue-envelope.js';
 import { deprecationNote, REMOVAL_VERSION } from '../deprecation.js';
 import { requiresMantis229 } from '../mantis-features.js';
+import { StepReport, messageOf } from '../step-report.js';
 
 function errorText(msg: string): string {
   const vh = getVersionHint();
@@ -775,7 +776,7 @@ Steps run in order: move, fields, monitors, note. If the move fails, no other st
           } catch (patchError) {
             // After a move the caller must not retry it, so report inline.
             if (!moved) throw patchError;
-            fieldsFailure = patchError instanceof Error ? patchError.message : String(patchError);
+            fieldsFailure = messageOf(patchError);
           }
         }
 
@@ -789,27 +790,12 @@ Steps run in order: move, fields, monitors, note. If the move fails, no other st
         // response is checked.
         const noteProblems = noteEdits && patched ? verifyNoteEdits(noteEdits, patched.notes) : [];
 
-        // As soon as one step succeeded, later failures are reported inline —
-        // otherwise the caller would retry changes that already went through.
-        // Only if every requested step failed is the call an error. The field
-        // step succeeded unless note edits failed and no other field was sent.
-        let succeeded = moved !== undefined || (patched !== undefined
-          && (noteProblems.length === 0 || Object.keys(fieldChanges).some(k => k !== 'notes')));
-        const failures: string[] = [];
-        const describeFailure = (what: string, detail: string): string => {
-          const message = succeeded
-            ? `Issue #${id} was updated successfully, but ${what} failed: ${detail}`
-            : `${what.charAt(0).toUpperCase()}${what.slice(1)} failed: ${detail}`;
-          failures.push(message);
-          return message;
-        };
-
-        if (fieldsFailure !== undefined) {
-          response['fields_error'] = describeFailure('changing the fields', `${fieldsFailure}.`);
-        }
-        if (noteProblems.length > 0) {
-          response['notes_error'] = describeFailure('editing notes', `${noteProblems.join('; ')}.`);
-        }
+        // Partial success (see StepReport): the move counts, and the field step
+        // succeeded unless note edits failed and no other field was sent.
+        const report = new StepReport(`Issue #${id}`, response);
+        if (moved || (patched && (noteProblems.length === 0 || Object.keys(fieldChanges).some(k => k !== 'notes')))) report.succeed();
+        if (fieldsFailure !== undefined) report.fail('fields', 'changing the fields', `${fieldsFailure}.`);
+        if (noteProblems.length > 0) report.fail('notes', 'editing notes', `${noteProblems.join('; ')}.`);
 
         if (hasMonitorChanges) {
           // The PATCH response already holds the monitor list; MantisBT omits
@@ -817,30 +803,21 @@ Steps run in order: move, fields, monitors, note. If the move fails, no other st
           const knownMonitors = latest ? latest.monitors ?? [] : undefined;
           const { changes, problems } = await applyMonitorChanges(client, id, add_monitors, remove_monitors, knownMonitors);
           if (changes) response['monitors'] = changes;
-          if (problems.length > 0) {
-            response['monitors_error'] = describeFailure('changing monitors', problems.join(' '));
-          } else {
-            succeeded = true;
-          }
+          if (problems.length > 0) report.fail('monitors', 'changing monitors', problems.join(' '));
+          else report.succeed();
         }
 
         if (note !== undefined) {
           try {
             const posted = await postNote(client, id, note, note_view_state);
             response['note'] = short ? pickFields(posted, ['id', 'view_url']) : posted;
-            succeeded = true;
+            report.succeed();
           } catch (noteError) {
-            const noteMsg = noteError instanceof Error ? noteError.message : String(noteError);
-            response['note_error'] = describeFailure('adding the note', `${noteMsg}. Retry with add_note.`);
+            report.fail('note', 'adding the note', `${messageOf(noteError)}. Retry with add_note.`);
           }
         }
 
-        if (!succeeded) {
-          return { content: [{ type: 'text', text: errorText(failures.join(' ')) }], isError: true };
-        }
-        return {
-          content: [{ type: 'text', text: JSON.stringify(response, null, 2) }],
-        };
+        return report.finish(errorText);
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
         return { content: [{ type: 'text', text: errorText(msg) }], isError: true };

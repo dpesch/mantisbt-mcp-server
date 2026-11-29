@@ -1793,7 +1793,9 @@ describe('update_issue – monitors', () => {
     const parsed = JSON.parse(result.content[0]!.text) as { monitors_error: string; note: { id: number } };
     expect(parsed.note.id).toBe(8);
     expect(parsed.monitors_error).toContain('Access denied');
-    expect(parsed.monitors_error).not.toContain('updated successfully');
+    // The note went through afterwards, so the issue did change: the wording
+    // reflects the outcome of the whole call, not the moment of the failure.
+    expect(parsed.monitors_error).toContain('Issue #42 was updated successfully, but changing monitors failed');
   });
 
   it('returns isError when only a note is given and posting it fails', async () => {

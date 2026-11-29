@@ -1,6 +1,6 @@
 import { UnsupportedByMantisError } from './mantis-features.js';
 
-const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+export const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /**
  * Runs `run` for each item in turn. A failing item does not stop the others,
@@ -42,18 +42,27 @@ export class StepReport {
 
   constructor(private readonly subject: string, private readonly response: Record<string, unknown>) {}
 
+  /** Marks that a step went through. */
+  succeed(): void {
+    this.succeeded = true;
+  }
+
   /**
-   * Records one step: what went through under `resultKey`, failures under
-   * "<step>_error". `what` names the step in messages ("adding categories").
+   * Records a failed step as "<step>_error". `what` names the step in
+   * messages ("adding categories"); the wording is fixed in finish(), once it
+   * is known whether any step succeeded.
    */
+  fail(step: string, what: string, detail: string): void {
+    this.failures.push({ key: `${step}_error`, what, detail });
+  }
+
+  /** Records a step over several entries: what went through under `resultKey`. */
   record(step: string, what: string, resultKey: string, outcome: { done: unknown[]; problems: string[] }): void {
     if (outcome.done.length > 0) {
-      this.succeeded = true;
+      this.succeed();
       this.response[resultKey] = outcome.done;
     }
-    if (outcome.problems.length > 0) {
-      this.failures.push({ key: `${step}_error`, what, detail: `${outcome.problems.join('; ')}.` });
-    }
+    if (outcome.problems.length > 0) this.fail(step, what, `${outcome.problems.join('; ')}.`);
   }
 
   /** The tool result: the response, or an error when no step succeeded. */
