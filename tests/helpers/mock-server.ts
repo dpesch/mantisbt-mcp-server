@@ -1,12 +1,12 @@
 import { vi } from 'vitest';
 
-export function makeResponse(status: number, body: string): Response {
+export function makeResponse(status: number, body: string, headers: Record<string, string> = {}): Response {
   return {
     ok: status >= 200 && status < 300,
     status,
     statusText: `Status ${status}`,
     text: () => Promise.resolve(body),
-    headers: { get: (_key: string) => null },
+    headers: { get: (key: string) => headers[key] ?? null },
   } as unknown as Response;
 }
 

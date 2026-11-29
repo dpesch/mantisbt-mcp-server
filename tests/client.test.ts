@@ -1,25 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { MantisClient, MantisApiError, buildIssueViewUrl, buildNoteViewUrl, resetDeprecationNotice } from '../src/client.js';
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-function makeResponse(
-  status: number,
-  body: string,
-  headers: Record<string, string> = {},
-): Response {
-  return {
-    ok: status >= 200 && status < 300,
-    status,
-    statusText: `Status ${status}`,
-    text: () => Promise.resolve(body),
-    headers: {
-      get: (key: string) => headers[key] ?? null,
-    },
-  } as unknown as Response;
-}
+import { makeResponse } from './helpers/mock-server.js';
 
 // ---------------------------------------------------------------------------
 // Setup
@@ -188,6 +169,16 @@ describe('MantisClient – authorization scheme', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it('serverVersionAtLeast is false until a response reports the version', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(makeResponse(200, '{}', { 'X-Mantis-Version': '2.29.0' })));
+    const client = new MantisClient('https://mantis.example.com', 'tok');
+
+    expect(client.serverVersionAtLeast([2, 29, 0])).toBe(false);
+    await client.get('issues');
+    expect(client.serverVersionAtLeast([2, 29, 0])).toBe(true);
+    expect(client.serverVersionAtLeast([2, 29, 1])).toBe(false);
   });
 
   // 2.28 does not understand Bearer: it falls back to anonymous login instead of rejecting it.

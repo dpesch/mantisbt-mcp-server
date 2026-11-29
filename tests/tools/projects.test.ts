@@ -363,11 +363,11 @@ describe('get_project', () => {
   ];
 
   /** Answers each request by URL path, since get_project fetches in parallel. */
-  function routeFetch(routes: Record<string, unknown>): void {
+  function routeFetch(routes: Record<string, unknown>, headers: Record<string, string> = {}): void {
     vi.mocked(fetch).mockImplementation(async (input) => {
       const path = new URL(String(input)).pathname.replace(/^.*\/api\/rest\//, '');
-      if (!(path in routes)) return makeResponse(404, JSON.stringify({ message: `no route ${path}` }));
-      return makeResponse(200, JSON.stringify(routes[path]));
+      if (!(path in routes)) return makeResponse(404, JSON.stringify({ message: `no route ${path}` }), headers);
+      return makeResponse(200, JSON.stringify(routes[path]), headers);
     });
   }
   const urls = () => vi.mocked(fetch).mock.calls.map(c => new URL(String(c[0])));
@@ -481,6 +481,47 @@ describe('get_project', () => {
     const result = await mockServer.callTool('get_project_versions', { project_id: 7, obsolete: true }, { validate: true });
 
     expect(JSON.parse(result.content[0]!.text)).toEqual([obsolete]);
+  });
+
+  // #8734: MantisBT 2.29 honours obsolete and inherit on /versions itself.
+  describe('version-dependent path', () => {
+    const obsolete = { id: 791, name: '1.0.0', released: true, obsolete: true };
+
+    const routeWithVersion = (mantisVersion: string) => routeFetch({
+      'projects/7/versions': { versions: [obsolete] },
+      'projects': { projects: [{ id: 7, versions: [obsolete] }] },
+    }, { 'X-Mantis-Version': mantisVersion });
+
+    const callVersions = () =>
+      mockServer.callTool('get_project_versions', { project_id: 7, obsolete: true, inherit: true }, { validate: true });
+    const fetchedProjects = () => urls().some(u => u.pathname.endsWith('/rest/projects'));
+
+    it('2.29: asks /versions alone once the server version is known', async () => {
+      routeWithVersion('2.29.0');
+
+      await callVersions(); // version still unknown: workaround runs
+      expect(fetchedProjects()).toBe(true);
+      vi.mocked(fetch).mockClear();
+
+      const result = await callVersions();
+
+      expect(fetchedProjects()).toBe(false);
+      const versionsUrl = urls().find(u => u.pathname.endsWith('/versions'))!;
+      expect(versionsUrl.searchParams.get('obsolete')).toBe('1');
+      expect(versionsUrl.searchParams.get('inherit')).toBe('1');
+      expect(JSON.parse(result.content[0]!.text)).toEqual([obsolete]);
+    });
+
+    it('2.28: keeps the GET /projects workaround', async () => {
+      routeWithVersion('2.28.1');
+
+      await callVersions();
+      vi.mocked(fetch).mockClear();
+      const result = await callVersions();
+
+      expect(fetchedProjects()).toBe(true);
+      expect(JSON.parse(result.content[0]!.text)).toEqual([obsolete]);
+    });
   });
 
   it('does not fetch GET /projects without obsolete or inherit', async () => {

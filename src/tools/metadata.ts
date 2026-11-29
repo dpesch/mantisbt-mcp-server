@@ -137,9 +137,10 @@ async function fetchAndCacheMetadata(client: MantisClient, cache: MetadataCache)
 
   const byProject: Record<number, CachedProjectMeta> = {};
 
-  // GET /projects embeds every version of a project, obsolete ones included;
-  // /versions ignores obsolete and inherit (#8614) and is only asked when a
-  // project arrives without embedded versions.
+  // GET /projects embeds every version of a project, obsolete ones included.
+  // /versions is only asked when a project arrives without them; before
+  // MantisBT 2.29 it ignores obsolete and inherit (#8614), and
+  // collectVersions() works with either answer.
   const embedsVersions = new Set(rawProjects.filter(p => p.versions !== undefined).map(p => p.id));
 
   // For each project, fetch users, versions, categories in parallel

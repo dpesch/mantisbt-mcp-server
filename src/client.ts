@@ -105,7 +105,8 @@ export class MantisClient {
   private readonly credentialFactory?: CredentialFactory;
   private readonly responseObserver?: ResponseObserver;
   private resolvedCredentials?: ResolvedCredentials;
-  private useBearer = false;
+  /** MantisBT version from the last X-Mantis-Version header, null until one arrives. */
+  private serverVersion: [number, number, number] | null = null;
 
   constructor(baseUrl: string, apiKey: string, responseObserver?: ResponseObserver);
   constructor(baseUrl: string, apiKey: string, useIndexPhp: boolean, responseObserver?: ResponseObserver);
@@ -162,6 +163,15 @@ export class MantisClient {
     return url.toString();
   }
 
+  /**
+   * True once a response has reported a MantisBT version of at least `min`.
+   * False while no version is known yet, so callers fall back to behaviour
+   * that also works on older servers.
+   */
+  serverVersionAtLeast(min: [number, number, number]): boolean {
+    return this.serverVersion !== null && compareVersions(this.serverVersion, min) >= 0;
+  }
+
   private async headers(bearer: boolean): Promise<Record<string, string>> {
     const { apiKey } = await this.getCredentials();
     return {
@@ -196,14 +206,14 @@ export class MantisClient {
         signal: AbortSignal.timeout(MantisClient.TIMEOUT_MS),
       });
       const version = parseVersion(response.headers.get('X-Mantis-Version') ?? '');
-      if (version) this.useBearer = compareVersions(version, BEARER_MIN_VERSION) >= 0;
-      const outdatedBare = !bearer && this.useBearer;
+      if (version) this.serverVersion = version;
+      const outdatedBare = !bearer && this.serverVersionAtLeast(BEARER_MIN_VERSION);
       // Our own outdated bare token triggers a known deprecation — expected, not news.
       if (!outdatedBare) logDeprecationOnce(response);
       return [response, outdatedBare];
     };
 
-    const [response, outdatedBare] = await send(this.useBearer);
+    const [response, outdatedBare] = await send(this.serverVersionAtLeast(BEARER_MIN_VERSION));
     return response.status === 401 && outdatedBare ? (await send(true))[0] : response;
   }
 

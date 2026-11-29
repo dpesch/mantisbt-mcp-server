@@ -4,20 +4,24 @@ import type { MantisVersion } from './types.js';
 /**
  * Project versions, worked around a MantisBT REST defect (#8614).
  *
- * The handler of GET /projects/{id}/versions (rest_project_version_get in
- * MantisBT 2.28.4) passes only project_id and version_id to VersionGetCommand
- * and drops obsolete, inherit and released. The endpoint therefore always
- * returns the project's own, non-obsolete versions.
+ * Up to MantisBT 2.28, the handler of GET /projects/{id}/versions passes only
+ * project_id and version_id to VersionGetCommand and drops obsolete, inherit
+ * and released. The endpoint therefore always returns the project's own,
+ * non-obsolete versions. MantisBT 2.29 passes the parameters through
+ * (upstream 34578, #8734), so the endpoint is accurate on its own there.
  *
- * GET /projects lists every accessible project, subprojects included, and
- * embeds all versions of each: obsolete ones, and parent versions when
- * subprojects_inherit_versions is ON. The subProjects references give the
- * hierarchy, so obsolete and inherited versions can be rebuilt from it.
+ * For older servers: GET /projects lists every accessible project, subprojects
+ * included, and embeds all versions of each: obsolete ones, and parent
+ * versions when subprojects_inherit_versions is ON. The subProjects references
+ * give the hierarchy, so obsolete and inherited versions can be rebuilt from it.
  *
  * Limitation: a parent project the API user cannot see is missing from
  * GET /projects. Its versions, embedded in the subproject, then cannot be told
  * apart from the subproject's own and stay in the result even without inherit.
  */
+
+/** First MantisBT release whose /versions endpoint honours obsolete and inherit. */
+const VERSION_FILTERS_MIN: [number, number, number] = [2, 29, 0];
 
 /** A project entry as GET /projects returns it, reduced to what is needed here. */
 export interface RawProject {
@@ -66,8 +70,9 @@ const timeOf = (version: MantisVersion): number => {
 
 /**
  * Combines the /versions response with the versions embedded in GET /projects.
- * Should a MantisBT release honour the parameters, both sources overlap; the
- * union by id keeps the result free of duplicates either way.
+ * On 2.29+ before the server version is known, /versions already honours the
+ * parameters and both sources overlap; the union by id keeps the result
+ * free of duplicates either way.
  */
 export function collectVersions(input: VersionOptions & {
   own: MantisVersion[];
@@ -93,8 +98,10 @@ export function collectVersions(input: VersionOptions & {
 }
 
 /**
- * Versions of one project. Without obsolete/inherit the /versions endpoint is
- * accurate on its own; otherwise GET /projects fills in what it drops.
+ * Versions of one project. Without obsolete/inherit, or on MantisBT 2.29+, the
+ * /versions endpoint is accurate on its own; otherwise GET /projects fills in
+ * what it drops. Until a response has reported the server version, the
+ * workaround runs, which is correct on every version.
  */
 export async function fetchProjectVersions(
   client: MantisClient,
@@ -106,7 +113,9 @@ export async function fetchProjectVersions(
   if (inherit) params.inherit = 1;
   const ownRequest = client.get<{ versions?: MantisVersion[] }>(`projects/${projectId}/versions`, params);
 
-  if (!obsolete && !inherit) return (await ownRequest).versions ?? [];
+  if ((!obsolete && !inherit) || client.serverVersionAtLeast(VERSION_FILTERS_MIN)) {
+    return (await ownRequest).versions ?? [];
+  }
 
   const [ownResult, projectsResult] = await Promise.all([
     ownRequest,
