@@ -2401,3 +2401,75 @@ describe('update_issue – move_to_project', () => {
     expect(result.content[0]!.text).not.toContain('requires MantisBT 2.29');
   });
 });
+
+// ---------------------------------------------------------------------------
+// Stricter validation of MantisBT 2.29 (#8736)
+// ---------------------------------------------------------------------------
+
+describe('summary limits (#8736)', () => {
+  const createArgs = { description: 'd', project_id: 1, category: 'General' };
+
+  it.each([
+    ['create_issue', (summary: string) => ({ ...createArgs, summary })],
+    ['update_issue', (summary: string) => ({ id: 42, fields: { summary } })],
+  ])('%s rejects line breaks in the summary before any request', async (tool, args) => {
+    const result = await mockServer.callTool(tool, args('First line\nsecond line'), { validate: true });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0]!.text).toContain('summary must be a single line');
+    expect(vi.mocked(fetch)).not.toHaveBeenCalled();
+  });
+
+  it('counts characters, not UTF-16 units, against the 128-character limit', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(makeResponse(200, JSON.stringify({ issues: [{ id: 42 }] })));
+
+    const fits = await mockServer.callTool('update_issue', { id: 42, fields: { summary: '😀'.repeat(128) } }, { validate: true });
+    const tooLong = await mockServer.callTool('update_issue', { id: 42, fields: { summary: 'x'.repeat(129) } }, { validate: true });
+
+    expect(fits.isError).toBeUndefined();
+    expect(tooLong.isError).toBe(true);
+    expect(tooLong.content[0]!.text).toContain('must not exceed 128 characters');
+  });
+});
+
+describe('update_issue – status workflow error (#8736)', () => {
+  const workflowError = () => makeResponse(400, JSON.stringify({
+    message: "Status transition from 'new' (10) to 'closed' (90) is not allowed.",
+  }));
+
+  it('lists the statuses allowed from the current one', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(workflowError())
+      .mockResolvedValueOnce(makeResponse(200, JSON.stringify({
+        configs: [{ option: 'status_enum_workflow', value: { 10: '20:feedback,50:assigned', 50: '80:resolved' } }],
+      })));
+
+    const result = await mockServer.callTool('update_issue', { id: 42, fields: { status: { id: 90 } } }, { validate: true });
+
+    expect(result.isError).toBe(true);
+    expect(fetchCall(1).url).toContain('config?option%5B0%5D=status_enum_workflow');
+    expect(result.content[0]!.text).toContain('is not allowed. Allowed next statuses: feedback (20), assigned (50).');
+  });
+
+  it('still hints at the workflow when the configuration cannot be read', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(workflowError())
+      .mockResolvedValueOnce(makeResponse(403, JSON.stringify({ message: 'Access denied' })));
+
+    const result = await mockServer.callTool('update_issue', { id: 42, fields: { status: { id: 90 } } }, { validate: true });
+
+    expect(result.content[0]!.text).toContain('is not allowed.');
+    expect(result.content[0]!.text).toContain('status_enum_workflow');
+    expect(result.content[0]!.text).not.toContain('Allowed next statuses');
+  });
+
+  it('leaves other PATCH errors untouched', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(makeResponse(400, JSON.stringify({ message: 'Category not found' })));
+
+    const result = await mockServer.callTool('update_issue', { id: 42, fields: { summary: 'x' } }, { validate: true });
+
+    expect(result.content[0]!.text).toContain('Category not found');
+    expect(result.content[0]!.text).not.toContain('status_enum_workflow');
+    expect(vi.mocked(fetch)).toHaveBeenCalledOnce();
+  });
+});

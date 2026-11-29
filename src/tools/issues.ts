@@ -1,14 +1,14 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { coerceBool, coerceJson } from '../coerce.js';
-import { MantisClient, buildIssueViewUrl } from '../client.js';
+import { MantisClient, MantisApiError, buildIssueViewUrl } from '../client.js';
 import { enrichIssue } from '../issue-enrich.js';
 import { MetadataCache } from '../cache.js';
 import type { MantisIdName, MantisIssue, MantisUser, MantisPaginatedIssues } from '../types.js';
 import { getVersionHint } from '../version-hint.js';
 import { MANTIS_CANONICAL_ENUM_NAMES, MANTIS_RESOLVED_STATUS_ID, resolveEnumId } from '../constants.js';
 import { dateFilterSchema, matchesDateFilter, hasDateFilter, type DateFilter } from '../date-filter.js';
-import { fetchIssueEnumsWithCache } from './config.js';
+import { fetchIssueEnumsWithCache, parseEnumString } from './config.js';
 import { postNote, noteEditsSchema, prepareNoteEdits, verifyNoteEdits } from './notes.js';
 import { applyMonitorChanges } from './monitors.js';
 import { firstIssue, type IssueEnvelope } from '../issue-envelope.js';
@@ -26,6 +26,17 @@ function errorText(msg: string): string {
 // MantisBT reference shape: at least one of id or name must be provided
 const ref = z.object({ id: z.number().optional(), name: z.string().optional() })
   .refine(o => o.id !== undefined || o.name !== undefined, { message: "At least one of 'id' or 'name' must be provided" });
+
+// MantisBT 2.29 rejects line breaks in the summary and counts its length in
+// characters (mb_strlen) against the 128-character column (#8736). Checking
+// here saves the round trip and works the same on older servers.
+const SUMMARY_MAX_LENGTH = 128;
+const summarySchema = z.string().min(1)
+  .refine(s => !/[\r\n]/.test(s), 'summary must be a single line — put details into description')
+  .refine(s => [...s].length <= SUMMARY_MAX_LENGTH, `summary must not exceed ${SUMMARY_MAX_LENGTH} characters`);
+
+// "Status transition from 'new' (10) to 'closed' (90) is not allowed." (MantisBT 2.29)
+const WORKFLOW_ERROR = /Status transition from '[^']*' \((\d+)\) to '[^']*' \(\d+\) is not allowed/;
 
 // Custom field entry in MantisBT REST format: { field: {id|name}, value: "<string>" }
 const customFieldEntry = z.object({
@@ -467,7 +478,7 @@ Use "select" to fetch only some fields, e.g. select: "notes" for just the notes 
       title: 'Create Issue',
       description: `Create a new MantisBT issue. Returns the full created issue object including the assigned id, summary, status, priority, severity, category, reporter, created_at, and view_url. With response: "short" only id, summary, project, category, status, handler, created_at and view_url (default "full"; it changes to "short" in ${REMOVAL_VERSION}).
 
-Required fields: summary, description, project_id, category. All other fields are optional with sensible defaults (priority: "normal", severity: "minor").
+Required fields: summary, description, project_id, category. All other fields are optional with sensible defaults (priority: "normal", severity: "minor"). The summary must be a single line of at most ${SUMMARY_MAX_LENGTH} characters; custom field values longer than the field's configured maximum are rejected.
 
 Recommended workflow:
 1. Call get_project with include: ["categories"] to obtain a valid category name
@@ -478,7 +489,7 @@ Both priority and severity accept canonical English names or localized labels fr
 
 For the handler, prefer the username field (resolved server-side) over handler_id when working interactively.`,
       inputSchema: z.object({
-        summary: z.string().min(1).describe('Issue summary/title (required)'),
+        summary: summarySchema.describe(`Issue summary/title (required): a single line of at most ${SUMMARY_MAX_LENGTH} characters`),
         description: z.string().min(1).describe('Detailed issue description (required). Do not create issues without a description. Plain text or Markdown.'),
         project_id: z.coerce.number().int().positive().describe('Project ID the issue belongs to — use list_projects to discover project IDs'),
         category: z.string().min(1).describe('Category name (required). Use get_project with include: ["categories"] to list available categories for the project.'),
@@ -493,7 +504,7 @@ For the handler, prefer the username field (resolved server-side) over handler_i
         additional_information: z.string().optional().describe('Additional context or notes about the issue. Plain text or Markdown.'),
         reproducibility: z.string().optional().describe('How reliably the issue reproduces. Canonical English names: always, sometimes, random, have not tried, unable to reproduce, N/A. Use get_issue_schema to see localized labels.'),
         view_state: z.enum(['public', 'private']).optional().describe('Visibility of the issue: "public" (visible to all, default) or "private" (restricted to higher-access users).'),
-        custom_fields: z.array(customFieldEntry).optional().describe('Custom field values: [{field: {id|name}, value: "<string>"}]. Use get_issue_schema or get_metadata to discover available custom fields per project.'),
+        custom_fields: z.array(customFieldEntry).optional().describe('Custom field values: [{field: {id|name}, value: "<string>"}]. Values longer than the field\'s configured maximum are rejected. Use get_issue_schema or get_metadata to discover available custom fields per project.'),
         response: responseSchema,
       }),
       annotations: {
@@ -585,6 +596,28 @@ For the handler, prefer the username field (resolved server-side) over handler_i
   // update_issue
   // ---------------------------------------------------------------------------
 
+  /**
+   * Adds the statuses reachable from the current one to MantisBT's workflow
+   * error, so the caller can change the status in allowed steps. Costs one
+   * request, on this error path only.
+   */
+  async function explainWorkflowError(error: unknown): Promise<unknown> {
+    if (!(error instanceof MantisApiError)) return error;
+    const match = WORKFLOW_ERROR.exec(error.message);
+    if (!match) return error;
+    let allowed = '';
+    try {
+      const result = await client.get<{ configs?: Array<{ value?: Record<string, string> }> }>('config', { 'option[0]': 'status_enum_workflow' });
+      const targets = parseEnumString(result.configs?.[0]?.value?.[match[1]!] ?? '');
+      if (targets.length > 0) {
+        allowed = ` Allowed next statuses: ${targets.map(({ id, name }) => `${name} (${id})`).join(', ')}.`;
+      }
+    } catch {
+      // Without the list the hint still names the workflow
+    }
+    return new Error(`${error.message}${allowed} Status changes follow the status_enum_workflow configuration (readable with get_config); go through an allowed status first.`);
+  }
+
   /** PATCHes the issue fields (enum names resolved to IDs) and returns the enriched issue. */
   async function patchIssueFields(id: number, fields: Record<string, unknown>): Promise<MantisIssue> {
     const patch: Record<string, unknown> = { ...fields };
@@ -595,7 +628,11 @@ For the handler, prefer the username field (resolved server-side) over handler_i
         if (typeof resolved !== 'string') patch[field] = resolved;
       }
     }
-    return enrichedIssue(id, client.patch<IssueEnvelope>(`issues/${id}`, patch));
+    try {
+      return await enrichedIssue(id, client.patch<IssueEnvelope>(`issues/${id}`, patch));
+    } catch (error) {
+      throw fields.status !== undefined ? await explainWorkflowError(error) : error;
+    }
   }
 
   function moveIssue(id: number, project: { id?: number; name?: string }): Promise<MantisIssue> {
@@ -610,11 +647,11 @@ For the handler, prefer the username field (resolved server-side) over handler_i
       description: `Update one or more fields of an existing MantisBT issue using a partial PATCH.
 
 The "fields" object accepts any combination of:
-- summary (string)
+- summary (string; a single line of at most ${SUMMARY_MAX_LENGTH} characters)
 - description (string)
 - steps_to_reproduce (string)
 - additional_information (string)
-- status: { name: "new"|"feedback"|"acknowledged"|"confirmed"|"assigned"|"resolved"|"closed" }
+- status: { name: "new"|"feedback"|"acknowledged"|"confirmed"|"assigned"|"resolved"|"closed" }  (the change must follow the status workflow — MantisBT 2.29 rejects other transitions; the error lists the allowed next statuses)
 - resolution: { id: 20 }  (20 = fixed/resolved)
 - handler: { id: <user_id> } or { name: "<username>" }
 - priority: { name: "<priority_name>" }
@@ -625,7 +662,7 @@ The "fields" object accepts any combination of:
 - target_version: { name: "<version_name>" }
 - fixed_in_version: { name: "<version_name>" }
 - view_state: { name: "public"|"private" }
-- custom_fields: [{field: {id|name}, value: "<string>"}]  (only the listed custom fields are changed, others stay untouched; use get_issue_schema to discover fields)
+- custom_fields: [{field: {id|name}, value: "<string>"}]  (only the listed custom fields are changed, others stay untouched; values longer than the field's configured maximum are rejected; use get_issue_schema to discover fields)
 - notes: [{ id: <note_id>, text?: "<new text>", view_state?: "public"|"private" }]  (edits existing notes; note IDs come from get_issue. An omitted view_state keeps the note's current visibility. To add a new note use the "note" parameter or add_note.)
 
 Important: when resolving an issue, always set BOTH status and resolution to avoid leaving resolution as "open".
@@ -651,7 +688,7 @@ Steps run in order: move, fields, monitors, note. If the move fails, no other st
         fields: z.preprocess(
           coerceJson,
           z.object({
-            summary: z.string().optional(),
+            summary: summarySchema.optional(),
             description: z.string().optional(),
             steps_to_reproduce: z.string().optional(),
             additional_information: z.string().optional(),

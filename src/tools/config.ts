@@ -18,7 +18,7 @@ function errorText(msg: string): string {
 }
 
 // Parse a MantisBT enum string ("10:feature,20:trivial,...") into {id, name}[]
-function parseEnumString(raw: string): Array<{ id: number; name: string }> {
+export function parseEnumString(raw: string): Array<{ id: number; name: string }> {
   return raw
     .split(',')
     .map((entry) => {
