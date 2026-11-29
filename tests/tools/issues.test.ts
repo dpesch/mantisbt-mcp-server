@@ -2268,3 +2268,136 @@ describe('update_issue / create_issue – response "short"', () => {
     expect(vi.mocked(fetch)).not.toHaveBeenCalled();
   });
 });
+
+// ---------------------------------------------------------------------------
+// update_issue – move_to_project (#8830, MantisBT 2.29)
+// ---------------------------------------------------------------------------
+
+describe('update_issue – move_to_project', () => {
+  const MOVED = { id: 42, summary: 'Moved', project: { id: 8, name: 'Target' }, monitors: [{ id: 3, name: 'alice' }] };
+  const v229 = { 'X-Mantis-Version': '2.29.0' };
+  const movedResponse = () => makeResponse(200, JSON.stringify({ issue: MOVED }), v229);
+  const parse = (r: { content: Array<{ text: string }> }) => JSON.parse(r.content[0]!.text) as Record<string, unknown>;
+
+  it('posts the target project to /issues/{id}/move and returns the moved issue', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(movedResponse());
+
+    const result = await mockServer.callTool('update_issue', { id: 42, move_to_project: { id: 8 } }, { validate: true });
+
+    expect(result.isError).toBeUndefined();
+    expect(fetchCall(0)).toMatchObject({ method: 'POST', body: { project: { id: 8 } } });
+    expect(fetchCall(0).url).toContain('issues/42/move');
+    expect(parse(result)).toMatchObject({ id: 42, project: { id: 8, name: 'Target' } });
+  });
+
+  it('accepts the project as a JSON string and by name', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(movedResponse());
+
+    await mockServer.callTool('update_issue', { id: 42, move_to_project: '{"name":"Target"}' }, { validate: true });
+
+    expect(fetchCall(0).body).toEqual({ project: { name: 'Target' } });
+  });
+
+  it('moves before patching the fields, so they can use the target project', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(movedResponse())
+      .mockResolvedValueOnce(makeResponse(200, JSON.stringify({ issues: [{ ...MOVED, category: { id: 5, name: 'Backend' } }] }), v229));
+
+    const result = await mockServer.callTool(
+      'update_issue',
+      { id: 42, move_to_project: { id: 8 }, fields: { category: { name: 'Backend' } }, response: 'short' },
+      { validate: true },
+    );
+
+    expect(fetchCall(0).url).toContain('issues/42/move');
+    expect(fetchCall(1)).toMatchObject({ method: 'PATCH', body: { category: { name: 'Backend' } } });
+    expect(parse(result)).toMatchObject({ project: { id: 8, name: 'Target' }, category: { id: 5, name: 'Backend' } });
+  });
+
+  it('runs no other step when the move fails', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(makeResponse(403, JSON.stringify({ message: 'Access denied to move issue from source project.' }), v229));
+
+    const result = await mockServer.callTool(
+      'update_issue',
+      { id: 42, move_to_project: { id: 8 }, fields: { summary: 'x' }, note: 'why' },
+      { validate: true },
+    );
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0]!.text).toContain('Access denied to move issue');
+    expect(vi.mocked(fetch)).toHaveBeenCalledOnce();
+  });
+
+  it('reports a failed field update after a move inline, so the move is not retried', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(movedResponse())
+      .mockResolvedValueOnce(makeResponse(400, JSON.stringify({ message: 'Category not found' }), v229));
+
+    const result = await mockServer.callTool(
+      'update_issue',
+      { id: 42, move_to_project: { id: 8 }, fields: { category: { name: 'Nope' } } },
+      { validate: true },
+    );
+
+    expect(result.isError).toBeUndefined();
+    const parsed = parse(result);
+    expect(parsed['project']).toEqual({ id: 8, name: 'Target' });
+    expect(parsed['fields_error']).toContain('Category not found');
+  });
+
+  it('adds the note as its own step after the move', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(movedResponse())
+      .mockResolvedValueOnce(makeResponse(201, JSON.stringify({ note: { id: 9, text: 'why' } }), v229));
+
+    const result = await mockServer.callTool('update_issue', { id: 42, move_to_project: { id: 8 }, note: 'why' }, { validate: true });
+
+    expect(fetchCall(1).url).toContain('issues/42/notes');
+    expect(parse(result)['note']).toMatchObject({ id: 9 });
+  });
+
+  it('uses the monitors of the moved issue for monitor changes', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(movedResponse())
+      .mockResolvedValueOnce(makeResponse(200, JSON.stringify({ issues: [MOVED] }), v229));
+
+    const result = await mockServer.callTool(
+      'update_issue',
+      { id: 42, move_to_project: { id: 8 }, remove_monitors: ['bob'] },
+      { validate: true },
+    );
+
+    // bob does not monitor the moved issue: no DELETE request is needed
+    expect(vi.mocked(fetch)).toHaveBeenCalledOnce();
+    expect(parse(result)['monitors']).toMatchObject({ not_monitoring: ['bob'] });
+  });
+
+  it('dry_run shows the move without sending anything', async () => {
+    const result = await mockServer.callTool('update_issue', { id: 42, move_to_project: { id: 8 }, dry_run: true }, { validate: true });
+
+    expect(parse(result)).toMatchObject({ dry_run: true, would_move_to_project: { id: 8 } });
+    expect(vi.mocked(fetch)).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['2.28.1', { 'X-Mantis-Version': '2.28.1' }],
+    ['an unknown version', {}],
+  ])('explains that MantisBT 2.29 is needed when %s answers 404', async (_label, headers) => {
+    vi.mocked(fetch).mockResolvedValueOnce(makeResponse(404, JSON.stringify({ message: 'Not Found' }), headers));
+
+    const result = await mockServer.callTool('update_issue', { id: 42, move_to_project: { id: 8 } }, { validate: true });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0]!.text).toContain('requires MantisBT 2.29 or newer');
+  });
+
+  it('keeps a plain 404 from MantisBT 2.29 (e.g. unknown issue)', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(makeResponse(404, JSON.stringify({ message: 'Issue #42 not found' }), v229));
+
+    const result = await mockServer.callTool('update_issue', { id: 42, move_to_project: { id: 8 } }, { validate: true });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0]!.text).toContain('Issue #42 not found');
+    expect(result.content[0]!.text).not.toContain('requires MantisBT 2.29');
+  });
+});

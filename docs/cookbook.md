@@ -917,6 +917,49 @@ Sets the `fixed_in_version` field on an issue.
 
 ---
 
+### Move an issue to another project
+
+Moves an issue to another project and sets a category of the target project in the same call. Requires MantisBT 2.29 or newer; older servers get an error saying so.
+
+**Tool:** `update_issue`
+
+**Parameters:**
+- `id` — numeric issue ID
+- `move_to_project` — target project as `{ "id": <project_id> }` or `{ "name": "<project name>" }`
+- `fields` — _(optional)_ fields to change after the move, e.g. a category or version of the target project
+- `note` — _(optional)_ note added after the move
+
+**Request:**
+
+```json
+{
+  "id": 1042,
+  "move_to_project": { "id": 12 },
+  "fields": { "category": { "name": "Backend" } },
+  "note": "Belongs to the backend project.",
+  "response": "short"
+}
+```
+
+**Response:**
+
+```json
+{
+  "id": 1042,
+  "summary": "Login button unresponsive on mobile Safari",
+  "project": { "id": 12, "name": "Backend Services" },
+  "category": { "id": 31, "name": "Backend" },
+  "status": { "id": 50, "name": "assigned" },
+  "updated_at": "2024-11-06T11:30:00+00:00",
+  "view_url": "https://mantis.example.com/view.php?id=1042",
+  "note": { "id": 5521, "view_url": "https://mantis.example.com/view.php?id=1042#bugnote5521" }
+}
+```
+
+> **Note:** The move runs before every other step. If it fails (for example because the user lacks `move_bug_threshold` in the current project or `report_bug_threshold` in the target project), nothing else is changed. If the fields fail after a successful move, the response reports `fields_error` — do not retry the move.
+
+---
+
 ## Notes
 
 ### Get notes for an issue

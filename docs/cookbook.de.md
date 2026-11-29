@@ -917,6 +917,49 @@ Setzt das Feld `fixed_in_version` eines Issues.
 
 ---
 
+### Issue in ein anderes Projekt verschieben
+
+Verschiebt ein Issue in ein anderes Projekt und setzt im selben Aufruf eine Kategorie des Zielprojekts. Erfordert MantisBT 2.29 oder neuer; ältere Server liefern eine entsprechende Fehlermeldung.
+
+**Tool:** `update_issue`
+
+**Parameter:**
+- `id` – numerische Issue-ID
+- `move_to_project` – Zielprojekt als `{ "id": <project_id> }` oder `{ "name": "<Projektname>" }`
+- `fields` – _(optional)_ Felder, die nach dem Verschieben geändert werden, z. B. Kategorie oder Version des Zielprojekts
+- `note` – _(optional)_ Notiz, die nach dem Verschieben angehängt wird
+
+**Anfrage:**
+
+```json
+{
+  "id": 1042,
+  "move_to_project": { "id": 12 },
+  "fields": { "category": { "name": "Backend" } },
+  "note": "Gehört ins Backend-Projekt.",
+  "response": "short"
+}
+```
+
+**Antwort:**
+
+```json
+{
+  "id": 1042,
+  "summary": "Login-Button auf mobilem Safari reagiert nicht",
+  "project": { "id": 12, "name": "Backend Services" },
+  "category": { "id": 31, "name": "Backend" },
+  "status": { "id": 50, "name": "assigned" },
+  "updated_at": "2024-11-06T11:30:00+00:00",
+  "view_url": "https://mantis.example.com/view.php?id=1042",
+  "note": { "id": 5521, "view_url": "https://mantis.example.com/view.php?id=1042#bugnote5521" }
+}
+```
+
+> **Hinweis:** Das Verschieben läuft vor allen anderen Schritten. Scheitert es (etwa weil `move_bug_threshold` im aktuellen oder `report_bug_threshold` im Zielprojekt fehlt), wird nichts weiter geändert. Scheitern danach die Felder, meldet die Antwort `fields_error` – das Verschieben dann nicht wiederholen.
+
+---
+
 ## Notizen
 
 ### Notizen eines Issues abrufen

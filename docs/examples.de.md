@@ -54,6 +54,8 @@ Praktische Beispiele für die Interaktion mit MantisBT über Claude, sobald der 
 
 > »Entferne jsmith aus den Beobachtern von Issue #887.«
 
+> »Verschiebe Issue #1042 ins Backend-Projekt und setze die Kategorie auf 'API'.«
+
 ---
 
 ### Notizen und Kommentare

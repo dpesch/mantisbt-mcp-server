@@ -1,6 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { coerceBool } from '../coerce.js';
+import { coerceBool, coerceJson } from '../coerce.js';
 import { MantisClient, buildIssueViewUrl } from '../client.js';
 import { enrichIssue } from '../issue-enrich.js';
 import { MetadataCache } from '../cache.js';
@@ -13,6 +13,7 @@ import { postNote, noteEditsSchema, prepareNoteEdits, verifyNoteEdits } from './
 import { applyMonitorChanges } from './monitors.js';
 import { firstIssue, type IssueEnvelope } from '../issue-envelope.js';
 import { deprecationNote, REMOVAL_VERSION } from '../deprecation.js';
+import { requiresMantis229 } from '../mantis-features.js';
 
 function errorText(msg: string): string {
   const vh = getVersionHint();
@@ -117,7 +118,7 @@ function pickFields<T extends object>(obj: T, fields: readonly string[]): Partia
  */
 function shortUpdatedIssue(
   issue: MantisIssue,
-  changes: { custom_fields?: Array<{ field: { id?: number; name?: string } }>; notes?: Array<{ id: number }> },
+  changes: { custom_fields?: Array<{ field: { id?: number; name?: string } }>; notes?: Array<{ id: number }>; project?: unknown },
 ): Partial<MantisIssue> {
   const short = pickFields(issue, [...SHORT_UPDATE_FIELDS, ...Object.keys(changes)]);
   const { custom_fields: changedCustomFields, notes: editedNotes } = changes;
@@ -270,15 +271,17 @@ export function registerIssueTools(
   }
 
   /**
-   * Fetches and enriches one issue. The requested ID is passed to enrichIssue
-   * so view_url survives a select without "id".
+   * Unwraps and enriches the issue of a MantisBT issue response. The requested
+   * ID is passed to enrichIssue so view_url survives a select without "id".
    */
-  async function fetchIssue(id: number, select?: string): Promise<MantisIssue> {
-    const [result, baseUrl] = await Promise.all([
-      client.get<IssueEnvelope>(`issues/${id}`, { select }),
-      client.getBaseUrl(),
-    ]);
+  async function enrichedIssue(id: number, request: Promise<IssueEnvelope>): Promise<MantisIssue> {
+    const [result, baseUrl] = await Promise.all([request, client.getBaseUrl()]);
     return enrichIssue(firstIssue(result) ?? (result as MantisIssue), baseUrl, id);
+  }
+
+  /** Fetches and enriches one issue. */
+  function fetchIssue(id: number, select?: string): Promise<MantisIssue> {
+    return enrichedIssue(id, client.get<IssueEnvelope>(`issues/${id}`, { select }));
   }
 
   /**
@@ -592,12 +595,12 @@ For the handler, prefer the username field (resolved server-side) over handler_i
         if (typeof resolved !== 'string') patch[field] = resolved;
       }
     }
-    const [result, baseUrl] = await Promise.all([
-      client.patch<IssueEnvelope>(`issues/${id}`, patch),
-      client.getBaseUrl(),
-    ]);
-    const issue = firstIssue(result) ?? (result as MantisIssue);
-    return enrichIssue(issue, baseUrl, id);
+    return enrichedIssue(id, client.patch<IssueEnvelope>(`issues/${id}`, patch));
+  }
+
+  function moveIssue(id: number, project: { id?: number; name?: string }): Promise<MantisIssue> {
+    return enrichedIssue(id, requiresMantis229(client, 'Moving an issue (move_to_project)',
+      () => client.post<IssueEnvelope>(`issues/${id}/move`, { project })));
   }
 
   server.registerTool(
@@ -629,13 +632,16 @@ Important: when resolving an issue, always set BOTH status and resolution to avo
 
 Use the optional "note" parameter to append a note in the same call (e.g. the reason for a status change) — no separate add_note call needed. For a note without field changes use add_note.
 
+Use "move_to_project" ({ id } or { name }) to move the issue to another project (requires MantisBT 2.29 or newer, the move_bug_threshold in the current project and the report_bug_threshold in the target project). The move runs first, so "fields" can set a category or version of the target project in the same call.
+
 Use "add_monitors" / "remove_monitors" (lists of MantisBT login names) to change who watches the issue — "fields" may be omitted then. The response contains "monitors" with added/removed/not_monitoring and the current monitor list. Adding or removing other users requires the monitor_add_others_bug_threshold / monitor_delete_others_bug_threshold access level.
 
-The response is the updated issue. With response: "short" it holds only id, summary, status, resolution, updated_at, view_url and the fields that were changed (custom_fields and notes narrowed to the changed entries; an appended note as { id, view_url }) — use it for routine changes. Default is "full"; it changes to "short" in ${REMOVAL_VERSION}.
+The response is the updated issue. With response: "short" it holds only id, summary, status, resolution, updated_at, view_url and the fields that were changed (project after a move; custom_fields and notes narrowed to the changed entries; an appended note as { id, view_url }) — use it for routine changes. Default is "full"; it changes to "short" in ${REMOVAL_VERSION}.
 
-Steps run in order: fields, monitors, note. Once one step succeeded, a later failure is reported inline ("notes_error" when a note edit was not applied, "monitors_error", "note_error") instead of failing the call — do not retry the steps that went through. Only if every requested step failed is the call an error.`,
+Steps run in order: move, fields, monitors, note. If the move fails, no other step runs. Once one step succeeded, a later failure is reported inline ("fields_error" when the fields could not be changed after a move, "notes_error" when a note edit was not applied, "monitors_error", "note_error") instead of failing the call — do not retry the steps that went through. Only if every requested step failed is the call an error.`,
       inputSchema: z.object({
         id: z.coerce.number().int().positive().describe('Numeric issue ID to update'),
+        move_to_project: z.preprocess(coerceJson, ref.optional()).describe('Move the issue to this project before any other step: { id } or { name }. Requires MantisBT 2.29 or newer. Use list_projects to find project IDs.'),
         add_monitors: z.array(z.string().min(1)).min(1).optional().describe('MantisBT login names to add as monitors (watchers) of the issue'),
         remove_monitors: z.array(z.string().min(1)).min(1).optional().describe('MantisBT login names to remove from the monitors of the issue; names that are not monitoring are ignored. Rejected when the server runs with MANTIS_DISABLE_DESTRUCTIVE=true'),
         dry_run: z.preprocess(coerceBool, z.boolean().optional()).describe('If true, return the patch payload that would be sent without actually updating the issue. Useful for previewing changes before committing them.'),
@@ -643,10 +649,7 @@ Steps run in order: fields, monitors, note. Once one step succeeded, a later fai
         note_view_state: z.enum(['public', 'private']).default('public').describe('Visibility of the appended note: "public" (default) or "private". Only used when "note" is set.'),
         response: responseSchema,
         fields: z.preprocess(
-          (v) => {
-            if (typeof v !== 'string') return v;
-            try { return JSON.parse(v); } catch { return v; }
-          },
+          coerceJson,
           z.object({
             summary: z.string().optional(),
             description: z.string().optional(),
@@ -665,7 +668,7 @@ Steps run in order: fields, monitors, note. Once one step succeeded, a later fai
             view_state: ref.optional(),
             custom_fields: z.array(customFieldEntry).optional(),
             notes: noteEditsSchema.optional(),
-          }).strict().optional().describe('Fields to update (partial update — only provided fields are changed; unknown keys are rejected). May be omitted when only add_monitors, remove_monitors or note are given.')
+          }).strict().optional().describe('Fields to update (partial update — only provided fields are changed; unknown keys are rejected). May be omitted when only move_to_project, add_monitors, remove_monitors or note are given.')
         ),
       }),
       annotations: {
@@ -674,14 +677,14 @@ Steps run in order: fields, monitors, note. Once one step succeeded, a later fai
         idempotentHint: false,
       },
     },
-    async ({ id, fields, dry_run, note, note_view_state, add_monitors, remove_monitors, response: responseMode }) => {
+    async ({ id, move_to_project, fields, dry_run, note, note_view_state, add_monitors, remove_monitors, response: responseMode }) => {
       const fieldChanges = fields ?? {};
       const hasFields = Object.keys(fieldChanges).length > 0;
       const hasMonitorChanges = add_monitors !== undefined || remove_monitors !== undefined;
 
-      if (!hasFields && !hasMonitorChanges && note === undefined) {
+      if (!hasFields && !hasMonitorChanges && note === undefined && move_to_project === undefined) {
         return {
-          content: [{ type: 'text', text: errorText('Nothing to update — pass fields, add_monitors, remove_monitors or note.') }],
+          content: [{ type: 'text', text: errorText('Nothing to update — pass fields, move_to_project, add_monitors, remove_monitors or note.') }],
           isError: true,
         };
       }
@@ -713,6 +716,7 @@ Steps run in order: fields, monitors, note. Once one step succeeded, a later fai
               text: JSON.stringify({
                 dry_run: true,
                 id,
+                ...(move_to_project && { would_move_to_project: move_to_project }),
                 would_patch: patchFields,
                 ...(add_monitors && { would_add_monitors: add_monitors }),
                 ...(remove_monitors && { would_remove_monitors: remove_monitors }),
@@ -723,9 +727,25 @@ Steps run in order: fields, monitors, note. Once one step succeeded, a later fai
         }
 
         const short = responseMode === 'short';
-        const patched = hasFields ? await patchIssueFields(id, patchFields) : undefined;
-        const response: Record<string, unknown> = patched
-          ? (short ? shortUpdatedIssue(patched, fieldChanges) : { ...patched })
+        // A failed move ends the call: the fields may belong to the target project.
+        const moved = move_to_project ? await moveIssue(id, move_to_project) : undefined;
+
+        let patched: MantisIssue | undefined;
+        let fieldsFailure: string | undefined;
+        if (hasFields) {
+          try {
+            patched = await patchIssueFields(id, patchFields);
+          } catch (patchError) {
+            // After a move the caller must not retry it, so report inline.
+            if (!moved) throw patchError;
+            fieldsFailure = patchError instanceof Error ? patchError.message : String(patchError);
+          }
+        }
+
+        const latest = patched ?? moved;
+        const shortChanges = moved ? { ...fieldChanges, project: moved.project } : fieldChanges;
+        const response: Record<string, unknown> = latest
+          ? (short ? shortUpdatedIssue(latest, shortChanges) : { ...latest })
           : { id, view_url: buildIssueViewUrl(await client.getBaseUrl(), id) };
 
         // MantisBT skips note edits it does not apply without an error, so the
@@ -736,8 +756,8 @@ Steps run in order: fields, monitors, note. Once one step succeeded, a later fai
         // otherwise the caller would retry changes that already went through.
         // Only if every requested step failed is the call an error. The field
         // step succeeded unless note edits failed and no other field was sent.
-        let succeeded = hasFields
-          && (noteProblems.length === 0 || Object.keys(fieldChanges).some(k => k !== 'notes'));
+        let succeeded = moved !== undefined || (patched !== undefined
+          && (noteProblems.length === 0 || Object.keys(fieldChanges).some(k => k !== 'notes')));
         const failures: string[] = [];
         const describeFailure = (what: string, detail: string): string => {
           const message = succeeded
@@ -747,6 +767,9 @@ Steps run in order: fields, monitors, note. Once one step succeeded, a later fai
           return message;
         };
 
+        if (fieldsFailure !== undefined) {
+          response['fields_error'] = describeFailure('changing the fields', `${fieldsFailure}.`);
+        }
         if (noteProblems.length > 0) {
           response['notes_error'] = describeFailure('editing notes', `${noteProblems.join('; ')}.`);
         }
@@ -754,7 +777,7 @@ Steps run in order: fields, monitors, note. Once one step succeeded, a later fai
         if (hasMonitorChanges) {
           // The PATCH response already holds the monitor list; MantisBT omits
           // the key when the issue has no monitors.
-          const knownMonitors = patched ? patched.monitors ?? [] : undefined;
+          const knownMonitors = latest ? latest.monitors ?? [] : undefined;
           const { changes, problems } = await applyMonitorChanges(client, id, add_monitors, remove_monitors, knownMonitors);
           if (changes) response['monitors'] = changes;
           if (problems.length > 0) {

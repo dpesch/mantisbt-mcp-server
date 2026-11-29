@@ -54,6 +54,8 @@ Practical examples of how to interact with MantisBT through Claude once the MCP 
 
 > "Remove jsmith from the watchers of issue #887."
 
+> "Move issue #1042 to the Backend project and set its category to 'API'."
+
 ---
 
 ### Notes and comments
