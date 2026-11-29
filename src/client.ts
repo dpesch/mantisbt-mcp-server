@@ -1,3 +1,5 @@
+import { parseVersion, compareVersions } from './version-hint.js';
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -72,10 +74,38 @@ type Credentials = { baseUrl: string; apiKey: string; useIndexPhp?: boolean };
 type ResolvedCredentials = { baseUrl: string; apiKey: string; useIndexPhp: boolean };
 type CredentialFactory = () => Promise<Credentials>;
 
+/**
+ * MantisBT 2.29 expects the API token as "Bearer <token>" and marks the bare
+ * token as deprecated (#8733). Older versions only know the bare token. They
+ * do not reject "Bearer <token>" but fall through to cookie/anonymous login,
+ * so a write could silently run as the anonymous user. Hence the client sends
+ * the bare token until a response reports 2.29 or newer.
+ */
+const BEARER_MIN_VERSION: [number, number, number] = [2, 29, 0];
+
+let deprecationNoticeLogged = false;
+
+/** Allows the once-per-process deprecation notice again. Intended for use in tests. */
+export function resetDeprecationNotice(): void {
+  deprecationNoticeLogged = false;
+}
+
+function logDeprecationOnce(response: Response): void {
+  const deprecation = response.headers.get('Deprecation');
+  if (!deprecation || deprecationNoticeLogged) return;
+  deprecationNoticeLogged = true;
+  const link = response.headers.get('Link');
+  console.error(
+    `[mantisbt-client] MantisBT reports a deprecated API usage (Deprecation: ${deprecation}` +
+    `${link ? `; Link: ${link}` : ''}). Please report this to the mantisbt-mcp-server project.`,
+  );
+}
+
 export class MantisClient {
   private readonly credentialFactory?: CredentialFactory;
   private readonly responseObserver?: ResponseObserver;
   private resolvedCredentials?: ResolvedCredentials;
+  private useBearer = false;
 
   constructor(baseUrl: string, apiKey: string, responseObserver?: ResponseObserver);
   constructor(baseUrl: string, apiKey: string, useIndexPhp: boolean, responseObserver?: ResponseObserver);
@@ -132,13 +162,49 @@ export class MantisClient {
     return url.toString();
   }
 
-  private async headers(): Promise<Record<string, string>> {
+  private async headers(bearer: boolean): Promise<Record<string, string>> {
     const { apiKey } = await this.getCredentials();
     return {
-      'Authorization': apiKey,
+      'Authorization': bearer ? `Bearer ${apiKey}` : apiKey,
       'Content-Type': 'application/json',
       'Accept': 'application/json',
     };
+  }
+
+  /**
+   * Sends one request with the current auth scheme and learns the scheme from
+   * the X-Mantis-Version header, which MantisBT sets on error responses too.
+   * A bare token rejected with 401 by a 2.29+ server is retried once with
+   * Bearer, so the client keeps working once MantisBT drops the bare form.
+   * A 401 changed nothing on the server, so resending is safe.
+   */
+  private async request(
+    method: string,
+    path: string,
+    params?: Record<string, string | number | boolean | undefined>,
+    body?: unknown,
+  ): Promise<Response> {
+    const url = await this.buildUrl(path, params);
+    const payload = body === undefined ? undefined : JSON.stringify(body);
+
+    /** Returns the response and whether a bare token just reached a 2.29+ server. */
+    const send = async (bearer: boolean): Promise<[Response, boolean]> => {
+      const response = await fetch(url, {
+        method,
+        headers: await this.headers(bearer),
+        body: payload,
+        signal: AbortSignal.timeout(MantisClient.TIMEOUT_MS),
+      });
+      const version = parseVersion(response.headers.get('X-Mantis-Version') ?? '');
+      if (version) this.useBearer = compareVersions(version, BEARER_MIN_VERSION) >= 0;
+      const outdatedBare = !bearer && this.useBearer;
+      // Our own outdated bare token triggers a known deprecation — expected, not news.
+      if (!outdatedBare) logDeprecationOnce(response);
+      return [response, outdatedBare];
+    };
+
+    const [response, outdatedBare] = await send(this.useBearer);
+    return response.status === 401 && outdatedBare ? (await send(true))[0] : response;
   }
 
   private async handleResponse<T>(response: Response): Promise<T> {
@@ -175,49 +241,23 @@ export class MantisClient {
   private static readonly TIMEOUT_MS = 30_000;
 
   async get<T>(path: string, params?: Record<string, string | number | boolean | undefined>): Promise<T> {
-    const response = await fetch(await this.buildUrl(path, params), {
-      method: 'GET',
-      headers: await this.headers(),
-      signal: AbortSignal.timeout(MantisClient.TIMEOUT_MS),
-    });
-    return this.handleResponse<T>(response);
+    return this.handleResponse<T>(await this.request('GET', path, params));
   }
 
   async post<T>(path: string, body: unknown): Promise<T> {
-    const response = await fetch(await this.buildUrl(path), {
-      method: 'POST',
-      headers: await this.headers(),
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(MantisClient.TIMEOUT_MS),
-    });
-    return this.handleResponse<T>(response);
+    return this.handleResponse<T>(await this.request('POST', path, undefined, body));
   }
 
   async patch<T>(path: string, body: unknown): Promise<T> {
-    const response = await fetch(await this.buildUrl(path), {
-      method: 'PATCH',
-      headers: await this.headers(),
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(MantisClient.TIMEOUT_MS),
-    });
-    return this.handleResponse<T>(response);
+    return this.handleResponse<T>(await this.request('PATCH', path, undefined, body));
   }
 
   async delete<T>(path: string): Promise<T> {
-    const response = await fetch(await this.buildUrl(path), {
-      method: 'DELETE',
-      headers: await this.headers(),
-      signal: AbortSignal.timeout(MantisClient.TIMEOUT_MS),
-    });
-    return this.handleResponse<T>(response);
+    return this.handleResponse<T>(await this.request('DELETE', path));
   }
 
   async getVersion(): Promise<string> {
-    const response = await fetch(await this.buildUrl('users/me'), {
-      method: 'GET',
-      headers: await this.headers(),
-      signal: AbortSignal.timeout(MantisClient.TIMEOUT_MS),
-    });
+    const response = await this.request('GET', 'users/me');
     if (!response.ok) {
       throw new MantisApiError(response.status, response.statusText);
     }

@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { MantisClient, MantisApiError, buildIssueViewUrl, buildNoteViewUrl } from '../src/client.js';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { MantisClient, MantisApiError, buildIssueViewUrl, buildNoteViewUrl, resetDeprecationNotice } from '../src/client.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -171,6 +171,163 @@ describe('MantisClient – request headers', () => {
       expect(headers['Authorization']).toBe('myApiKey');
       expect(headers['Content-Type']).toBe('application/json');
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Authorization scheme (#8733): bare token until the server reports 2.29+
+// ---------------------------------------------------------------------------
+
+describe('MantisClient – authorization scheme', () => {
+  const authOf = (fetchMock: ReturnType<typeof vi.fn>, call: number): string =>
+    ((fetchMock.mock.calls[call][1] as RequestInit).headers as Record<string, string>)['Authorization'];
+
+  beforeEach(() => {
+    resetDeprecationNotice();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  // 2.28 does not understand Bearer: it falls back to anonymous login instead of rejecting it.
+  it.each([
+    ['2.29.0', 'Bearer tok'],
+    ['3.0.1', 'Bearer tok'],
+    ['2.28.1', 'tok'],
+  ])('starts bare and then sends what MantisBT %s expects', async (version, expected) => {
+    const fetchMock = vi.fn().mockResolvedValue(makeResponse(200, '{}', { 'X-Mantis-Version': version }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const client = new MantisClient('https://mantis.example.com', 'tok');
+    await client.get('issues');
+    await client.get('projects');
+
+    expect(authOf(fetchMock, 0)).toBe('tok');
+    expect(authOf(fetchMock, 1)).toBe(expected);
+  });
+
+  it('keeps the bare token when the version header is missing or unparseable', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(makeResponse(200, '{}'))
+      .mockResolvedValueOnce(makeResponse(200, '{}', { 'X-Mantis-Version': 'unknown' }))
+      .mockResolvedValue(makeResponse(200, '{}'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const client = new MantisClient('https://mantis.example.com', 'tok');
+    await client.get('issues');
+    await client.get('issues');
+    await client.get('issues');
+
+    expect(authOf(fetchMock, 1)).toBe('tok');
+    expect(authOf(fetchMock, 2)).toBe('tok');
+  });
+
+  it('learns the version from an error response too', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(makeResponse(404, '{"message":"Issue not found"}', { 'X-Mantis-Version': '2.29.0' }))
+      .mockResolvedValue(makeResponse(200, '{}'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const client = new MantisClient('https://mantis.example.com', 'tok');
+    await expect(client.get('issues/9999')).rejects.toMatchObject({ statusCode: 404 });
+    await client.get('issues');
+
+    expect(authOf(fetchMock, 1)).toBe('Bearer tok');
+  });
+
+  it('retries a rejected bare token once with Bearer when the 401 reports 2.29+', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(makeResponse(401, '', { 'X-Mantis-Version': '3.0.0' }))
+      .mockResolvedValueOnce(makeResponse(201, '{"id":1}', { 'X-Mantis-Version': '3.0.0' }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const client = new MantisClient('https://mantis.example.com', 'tok');
+    const payload = { summary: 'x' };
+    const result = await client.post<{ id: number }>('issues', payload);
+
+    expect(result).toEqual({ id: 1 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(authOf(fetchMock, 0)).toBe('tok');
+    expect(authOf(fetchMock, 1)).toBe('Bearer tok');
+    expect((fetchMock.mock.calls[1][1] as RequestInit).body).toBe(JSON.stringify(payload));
+  });
+
+  it('does not retry a 401 from a server below 2.29', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(makeResponse(401, '', { 'X-Mantis-Version': '2.28.0' }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const client = new MantisClient('https://mantis.example.com', 'tok');
+    await expect(client.get('issues')).rejects.toMatchObject({ statusCode: 401 });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('surfaces a 401 for a Bearer request without retrying', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(makeResponse(200, '{}', { 'X-Mantis-Version': '2.29.0' }))
+      .mockResolvedValue(makeResponse(401, '', { 'X-Mantis-Version': '2.29.0' }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const client = new MantisClient('https://mantis.example.com', 'tok');
+    await client.get('issues');
+    await expect(client.get('issues')).rejects.toMatchObject({ statusCode: 401 });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(authOf(fetchMock, 1)).toBe('Bearer tok');
+  });
+
+  it('retries at most once when the Bearer retry is rejected as well', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(makeResponse(401, '', { 'X-Mantis-Version': '2.29.0' }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const client = new MantisClient('https://mantis.example.com', 'tok');
+    await expect(client.get('issues')).rejects.toMatchObject({ statusCode: 401 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('getVersion() follows the learned scheme', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(makeResponse(200, '{}', { 'X-Mantis-Version': '2.29.0' }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const client = new MantisClient('https://mantis.example.com', 'tok');
+    expect(await client.getVersion()).toBe('2.29.0');
+    await client.getVersion();
+
+    expect(authOf(fetchMock, 1)).toBe('Bearer tok');
+  });
+
+  it('does not log the deprecation triggered by its own first bare request on 2.29', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const fetchMock = vi.fn().mockResolvedValue(makeResponse(200, '{}', {
+      'X-Mantis-Version': '2.29.0',
+      'Deprecation': '@1788480117',
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const client = new MantisClient('https://mantis.example.com', 'tok');
+    await client.get('issues');
+
+    expect(errorSpy).not.toHaveBeenCalled();
+  });
+
+  it('logs any other Deprecation header once, with its Link and without the token', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const fetchMock = vi.fn().mockResolvedValue(makeResponse(200, '{}', {
+      'X-Mantis-Version': '2.30.0',
+      'Deprecation': '@1800000000',
+      'Link': '<https://mantisbt.org/docs/x>; rel="deprecation"',
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const client = new MantisClient('https://mantis.example.com', 'secret-token');
+    await client.get('issues'); // own bare request → expected, not logged
+    await client.get('issues'); // Bearer request → logged
+    await client.get('issues'); // already logged → silent
+
+    expect(errorSpy).toHaveBeenCalledOnce();
+    const message = String(errorSpy.mock.calls[0][0]);
+    expect(message).toContain('https://mantisbt.org/docs/x');
+    expect(message).not.toContain('secret-token');
   });
 });
 

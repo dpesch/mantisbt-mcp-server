@@ -9,6 +9,10 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- The API token now goes to MantisBT 2.29 and newer as `Authorization: Bearer <token>` (#8733). MantisBT 2.29 marks the bare token as deprecated and answers every such request with a `Deprecation` header; a later version will drop it. The server sends the bare token on its first request, reads the version from the `X-Mantis-Version` response header and switches to `Bearer` from 2.29 on. Older versions keep getting the bare token: they do not reject `Bearer`, but fall back to anonymous access, which would silently run requests as the anonymous user. Should a future MantisBT reject the bare token with `401`, the request is retried once with `Bearer`. Any other `Deprecation` header from MantisBT is logged once to stderr.
+
 ---
 
 ## [1.18.4] – 2026-11-13
