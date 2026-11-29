@@ -86,19 +86,32 @@ export class MetadataCache {
   /**
    * Applies `mutate` to the cached version list of every project and writes the
    * result back with the original timestamp — a partial update must not extend
-   * the TTL of the remaining metadata. No-op when no cache file exists.
+   * the TTL of the remaining metadata. No-op when no cache file exists. Never
+   * throws: the cache is a best-effort mirror of a write that already
+   * succeeded, and a refresh of the metadata repairs it.
    */
-  async patchVersions(mutate: (projectId: number, versions: MantisVersion[]) => MantisVersion[]): Promise<void> {
-    let file: CacheFile;
+  patchVersions(mutate: (projectId: number, versions: MantisVersion[]) => MantisVersion[]): Promise<void> {
+    return this.patchProjectLists('versions', mutate);
+  }
+
+  /** Like patchVersions, for the cached category list of every project. */
+  patchCategories(mutate: (projectId: number, categories: MantisCategory[]) => MantisCategory[]): Promise<void> {
+    return this.patchProjectLists('categories', mutate);
+  }
+
+  private async patchProjectLists<K extends 'versions' | 'categories'>(
+    key: K,
+    mutate: (projectId: number, list: CachedProjectMeta[K]) => CachedProjectMeta[K],
+  ): Promise<void> {
     try {
-      file = JSON.parse(await readFile(this.filePath, 'utf-8')) as CacheFile;
+      const file = JSON.parse(await readFile(this.filePath, 'utf-8')) as CacheFile;
+      for (const [projectId, meta] of Object.entries(file.data.byProject)) {
+        meta[key] = mutate(Number(projectId), meta[key]);
+      }
+      await writeFile(this.filePath, JSON.stringify(file, null, 2), 'utf-8');
     } catch {
-      return;
+      // No cache file, or not writable: nothing to keep in sync
     }
-    for (const [projectId, meta] of Object.entries(file.data.byProject)) {
-      meta.versions = mutate(Number(projectId), meta.versions);
-    }
-    await writeFile(this.filePath, JSON.stringify(file, null, 2), 'utf-8');
   }
 
   async invalidate(): Promise<void> {

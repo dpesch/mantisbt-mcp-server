@@ -11,6 +11,7 @@ import { registerRelationshipTools } from './relationships.js';
 import { registerMonitorTools } from './monitors.js';
 import { registerProjectTools } from './projects.js';
 import { registerProjectVersionTools } from './project-versions.js';
+import { registerProjectAdminTools } from './project-admin.js';
 import { registerUserTools } from './users.js';
 import { registerFilterTools } from './filters.js';
 import { registerConfigTools } from './config.js';
@@ -46,6 +47,7 @@ export function registerAllTools(server: McpServer, deps: ToolDeps): void {
   registerMonitorTools(server, client);
   registerProjectTools(server, client, cache);
   registerProjectVersionTools(server, client, cache);
+  registerProjectAdminTools(server, client, cache);
   registerUserTools(server, client);
   registerFilterTools(server, client);
   registerConfigTools(server, client, cache);

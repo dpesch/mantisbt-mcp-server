@@ -323,4 +323,21 @@ describe('MetadataCache – patchVersions()', () => {
     await expect(makeCache().patchVersions((_projectId, versions) => versions)).resolves.toBeUndefined();
     expect(writeFile).not.toHaveBeenCalled();
   });
+
+  it('never throws when the cache file cannot be written', async () => {
+    seedFile();
+    vi.mocked(writeFile).mockRejectedValue(new Error('EACCES'));
+    await expect(makeCache().patchVersions((_projectId, versions) => versions)).resolves.toBeUndefined();
+  });
+
+  it('patchCategories applies the mutator to the category lists instead', async () => {
+    seedFile();
+    await makeCache().patchCategories((projectId, categories) =>
+      (projectId === 2 ? [...categories, { id: 5, name: 'Backend' }] : categories));
+
+    const written = JSON.parse(vi.mocked(writeFile).mock.calls[0][1] as string) as { data: CachedMetadata };
+    expect(written.data.byProject[1]!.categories).toEqual([]);
+    expect(written.data.byProject[2]!.categories).toEqual([{ id: 5, name: 'Backend' }]);
+    expect(written.data.byProject[2]!.versions).toHaveLength(2);
+  });
 });

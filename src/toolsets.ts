@@ -41,6 +41,8 @@ export const TOOL_GROUPS: Readonly<Record<string, Toolset>> = {
   list_projects: 'projects',
   get_project: 'projects',
   list_filters: 'projects',
+  update_project: 'projects',
+  remove_project_items: 'projects',
   get_project_categories: 'projects', // deprecated → get_project
   get_project_users: 'projects',      // deprecated → get_project
   get_project_versions: 'projects',   // deprecated → get_project

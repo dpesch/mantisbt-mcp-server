@@ -121,6 +121,12 @@ Practical examples of how to interact with MantisBT through Claude once the MCP 
 
 > "List all categories in the Backend project."
 
+> "Add the category 'Payments' to the Backend project and make jdoe its default assignee."
+
+> "Disable the category 'Legacy' in project 12 and link the custom field 'Customer' to the project."
+
+> "Delete the unused category 'Test' from project 12."
+
 ---
 
 ### Managing project versions

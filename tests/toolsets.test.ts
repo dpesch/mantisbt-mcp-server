@@ -93,7 +93,7 @@ describe('filterToolRegistration', () => {
   it('MANTIS_DISABLE_DESTRUCTIVE hides every tool with destructiveHint, whatever the group', () => {
     const visible = visibleTools({ toolsets: ALL, disableDestructive: true });
 
-    for (const tool of ['delete_issue', 'delete_note', 'delete_file', 'delete_version', 'remove_relationship', 'remove_monitor']) {
+    for (const tool of ['delete_issue', 'delete_note', 'delete_file', 'remove_project_items', 'delete_version', 'remove_relationship', 'remove_monitor']) {
       expect(visible).not.toContain(tool);
     }
     expect(visible).toContain('update_issue');

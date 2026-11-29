@@ -120,7 +120,7 @@ Endet `MANTIS_BASE_URL` auf `/api/rest/index.php`, wird das index.php-Routing au
 
 ### Nur bestimmte Tool-Gruppen anbieten
 
-Standardmäßig sind alle 42 Tools aktiv (Suche deaktiviert). Mit `MANTIS_TOOLSETS` lassen sich nur die benötigten Gruppen laden – das hält den Kontext des Modells kürzer. Mit `MANTIS_DISABLE_DESTRUCTIVE=true` werden alle destruktiven Tools ausgeblendet, unabhängig von den aktiven Gruppen; `update_issue` lehnt dann auch `remove_monitors` ab.
+Standardmäßig sind alle 44 Tools aktiv (Suche deaktiviert). Mit `MANTIS_TOOLSETS` lassen sich nur die benötigten Gruppen laden – das hält den Kontext des Modells kürzer. Mit `MANTIS_DISABLE_DESTRUCTIVE=true` werden alle destruktiven Tools ausgeblendet, unabhängig von den aktiven Gruppen; `update_issue` lehnt dann auch `remove_monitors` ab.
 
 Gültige Gruppennamen: `issues`, `notes`, `links`, `files`, `projects`, `versions`, `meta`, `search`. Ein unbekannter Name stoppt den Server beim Start mit einer Meldung, die die gültigen Namen auflistet. Veraltete Tools gehören immer zur gleichen Gruppe wie ihr Ersatz. Die vollständige Zuordnung von Gruppe zu Tools findet sich unter [Angebotene Tools einschränken im README](../README.de.md#angebotene-tools-einschränken).
 
@@ -2310,6 +2310,83 @@ Löscht eine Version dauerhaft aus einem MantisBT-Projekt. Diese Aktion ist nich
 ```
 Version 7 deleted successfully.
 ```
+
+---
+
+### Projektkategorien anlegen und ändern
+
+Legt Kategorien an, benennt bestehende um oder deaktiviert sie und verknüpft Custom Fields mit dem Projekt – alles in einem Aufruf. Erfordert MantisBT 2.29 oder neuer und `manage_project_threshold`. Für globale Kategorien (»Alle Projekte«) `project_id: 0` verwenden.
+
+**Tool:** `update_project`
+
+**Parameter:**
+- `project_id` – numerische Projekt-ID (`0` = Alle Projekte)
+- `add_categories` – _(optional)_ `[{ "name": "...", "handler": { "name": "jdoe" }, "enabled": true }]`
+- `update_categories` – _(optional)_ `[{ "id": 31, "name": "...", "handler": null, "enabled": false }]`; `handler: null` entfernt die Standard-Zuweisung
+- `link_fields` – _(optional)_ `[{ "id": 3, "sequence": 20 }]`; Custom-Field-IDs liefert `get_issue_schema`
+
+**Anfrage:**
+
+```json
+{
+  "project_id": 12,
+  "add_categories": [{ "name": "Zahlungen", "handler": { "name": "jdoe" } }],
+  "update_categories": [{ "id": 31, "name": "Altlasten", "enabled": false }],
+  "link_fields": [{ "id": 3 }]
+}
+```
+
+**Antwort:**
+
+```json
+{
+  "project_id": 12,
+  "categories_added": [
+    { "id": 44, "name": "Zahlungen", "project": { "id": 12, "name": "Backend Services" }, "enabled": true, "handler": { "id": 7, "name": "jdoe" } }
+  ],
+  "categories_updated": [
+    { "id": 31, "name": "Altlasten", "project": { "id": 12, "name": "Backend Services" }, "enabled": false }
+  ],
+  "fields_linked": [3]
+}
+```
+
+> **Hinweis:** Jeder Eintrag wird einzeln gesendet. Scheitert einer (etwa ein doppelter Kategoriename), gehen die übrigen trotzdem durch, und die Antwort meldet `add_categories_error`, `update_categories_error` oder `link_fields_error`. Eine Kategorie lässt sich nur über das Projekt ändern, zu dem sie gehört.
+
+---
+
+### Kategorien löschen und Custom Fields lösen
+
+Löscht Kategorien dauerhaft und löst Custom Fields von einem Projekt. Das Tool ist ausgeblendet, wenn der Server mit `MANTIS_DISABLE_DESTRUCTIVE=true` läuft.
+
+**Tool:** `remove_project_items`
+
+**Parameter:**
+- `project_id` – numerische Projekt-ID (`0` = Alle Projekte)
+- `delete_categories` – _(optional)_ Kategorie-IDs
+- `unlink_fields` – _(optional)_ Custom-Field-IDs
+
+**Anfrage:**
+
+```json
+{
+  "project_id": 12,
+  "delete_categories": [31],
+  "unlink_fields": [3]
+}
+```
+
+**Antwort:**
+
+```json
+{
+  "project_id": 12,
+  "categories_deleted": [31],
+  "fields_unlinked": [3]
+}
+```
+
+> **Hinweis:** MantisBT lehnt das Löschen einer Kategorie ab, solange Issues sie verwenden; diese Issues vorher einer anderen Kategorie zuordnen. Wird ein Custom Field gelöst, sind seine Werte in den Issues des Projekts nicht mehr sichtbar, bleiben aber in der Datenbank erhalten.
 
 ---
 

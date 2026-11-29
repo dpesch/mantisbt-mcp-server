@@ -121,6 +121,12 @@ Praktische Beispiele für die Interaktion mit MantisBT über Claude, sobald der 
 
 > »Liste alle Kategorien im Backend-Projekt.«
 
+> »Lege im Backend-Projekt die Kategorie 'Zahlungen' an und setze jdoe als Standard-Bearbeiter.«
+
+> »Deaktiviere die Kategorie 'Altlasten' in Projekt 12 und verknüpfe das Custom Field 'Kunde' mit dem Projekt.«
+
+> »Lösche die ungenutzte Kategorie 'Test' aus Projekt 12.«
+
 ---
 
 ### Projektversionen verwalten

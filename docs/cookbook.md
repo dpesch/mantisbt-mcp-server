@@ -120,7 +120,7 @@ When `MANTIS_BASE_URL` ends with `/api/rest/index.php`, index.php routing is ena
 
 ### Offer only some tool groups
 
-By default all 42 tools are active (search off). Restrict them with `MANTIS_TOOLSETS` to keep the model's context shorter and load only what is needed for the task. Use `MANTIS_DISABLE_DESTRUCTIVE=true` to hide every destructive tool regardless of the active groups; `update_issue` then also rejects `remove_monitors`.
+By default all 44 tools are active (search off). Restrict them with `MANTIS_TOOLSETS` to keep the model's context shorter and load only what is needed for the task. Use `MANTIS_DISABLE_DESTRUCTIVE=true` to hide every destructive tool regardless of the active groups; `update_issue` then also rejects `remove_monitors`.
 
 Valid group names: `issues`, `notes`, `links`, `files`, `projects`, `versions`, `meta`, `search`. An unknown name stops the server at startup with a message listing the valid ones. Deprecated tools always belong to the same group as their replacement. For the complete group-to-tool mapping see [Limit the offered tools in the README](../README.md#limit-the-offered-tools).
 
@@ -2310,6 +2310,83 @@ Permanently deletes a version from a MantisBT project. This action is irreversib
 ```
 Version 7 deleted successfully.
 ```
+
+---
+
+### Add and change project categories
+
+Creates categories, renames or disables existing ones and links custom fields to the project in one call. Requires MantisBT 2.29 or newer and `manage_project_threshold`. Use `project_id: 0` for global categories ("All Projects").
+
+**Tool:** `update_project`
+
+**Parameters:**
+- `project_id` — numeric project ID (`0` = All Projects)
+- `add_categories` — _(optional)_ `[{ "name": "...", "handler": { "name": "jdoe" }, "enabled": true }]`
+- `update_categories` — _(optional)_ `[{ "id": 31, "name": "...", "handler": null, "enabled": false }]`; `handler: null` removes the default assignee
+- `link_fields` — _(optional)_ `[{ "id": 3, "sequence": 20 }]`; custom field IDs come from `get_issue_schema`
+
+**Request:**
+
+```json
+{
+  "project_id": 12,
+  "add_categories": [{ "name": "Payments", "handler": { "name": "jdoe" } }],
+  "update_categories": [{ "id": 31, "name": "Legacy", "enabled": false }],
+  "link_fields": [{ "id": 3 }]
+}
+```
+
+**Response:**
+
+```json
+{
+  "project_id": 12,
+  "categories_added": [
+    { "id": 44, "name": "Payments", "project": { "id": 12, "name": "Backend Services" }, "enabled": true, "handler": { "id": 7, "name": "jdoe" } }
+  ],
+  "categories_updated": [
+    { "id": 31, "name": "Legacy", "project": { "id": 12, "name": "Backend Services" }, "enabled": false }
+  ],
+  "fields_linked": [3]
+}
+```
+
+> **Note:** Each entry is sent on its own. If one fails (for example a duplicate category name), the others still go through and the response reports `add_categories_error`, `update_categories_error` or `link_fields_error`. A category can only be changed through the project it belongs to.
+
+---
+
+### Delete categories and unlink custom fields
+
+Permanently deletes categories and unlinks custom fields from a project. The tool is hidden when the server runs with `MANTIS_DISABLE_DESTRUCTIVE=true`.
+
+**Tool:** `remove_project_items`
+
+**Parameters:**
+- `project_id` — numeric project ID (`0` = All Projects)
+- `delete_categories` — _(optional)_ category IDs
+- `unlink_fields` — _(optional)_ custom field IDs
+
+**Request:**
+
+```json
+{
+  "project_id": 12,
+  "delete_categories": [31],
+  "unlink_fields": [3]
+}
+```
+
+**Response:**
+
+```json
+{
+  "project_id": 12,
+  "categories_deleted": [31],
+  "fields_unlinked": [3]
+}
+```
+
+> **Note:** MantisBT refuses to delete a category that issues still use; move those issues to another category first. Unlinking a custom field hides its values in the project's issues but keeps them in the database.
 
 ---
 

@@ -30,26 +30,17 @@ const boolFlag = z.preprocess(coerceBool, z.boolean());
 
 export function registerProjectVersionTools(server: McpServer, client: MantisClient, cache?: MetadataCache): void {
 
-  // A failing cache update must never turn a successful API write into an error.
-  async function patchCachedVersions(mutate: (projectId: number, versions: MantisVersion[]) => MantisVersion[]): Promise<void> {
-    try {
-      await cache?.patchVersions(mutate);
-    } catch {
-      // Cache is a best-effort mirror; sync_metadata repairs it
-    }
-  }
-
   async function createVersion(projectId: number, fields: Record<string, unknown>): Promise<MantisVersion> {
     const result = await client.post<{ version: MantisVersion }>(`projects/${projectId}/versions`, definedFields(fields));
     // Only the owning project gets the new entry — whether subprojects inherit it depends on server config
-    await patchCachedVersions((pid, versions) => (pid === projectId ? [...versions, result.version] : versions));
+    await cache?.patchVersions((pid, versions) => (pid === projectId ? [...versions, result.version] : versions));
     return result.version;
   }
 
   async function updateVersion(projectId: number, versionId: number, fields: Record<string, unknown>): Promise<MantisVersion> {
     const result = await client.patch<{ version: MantisVersion }>(`projects/${projectId}/versions/${versionId}`, definedFields(fields));
     // Version IDs are global, so inherited copies in subprojects are updated as well
-    await patchCachedVersions((_pid, versions) => versions.map((v) => (v.id === versionId ? result.version : v)));
+    await cache?.patchVersions((_pid, versions) => versions.map((v) => (v.id === versionId ? result.version : v)));
     return result.version;
   }
 
@@ -252,7 +243,7 @@ ${PERMISSION_NOTE}`,
     async ({ project_id, version_id }) => {
       try {
         await client.delete<unknown>(`projects/${project_id}/versions/${version_id}`);
-        await patchCachedVersions((_pid, versions) => versions.filter((v) => v.id !== version_id));
+        await cache?.patchVersions((_pid, versions) => versions.filter((v) => v.id !== version_id));
         return {
           content: [{ type: 'text', text: `Version ${version_id} deleted successfully.` }],
         };
