@@ -59,10 +59,6 @@ beforeEach(() => {
   clearIssueEnumCache();
 });
 
-/** Response header of a MantisBT 2.29 server, for the endpoints added there. */
-const MANTIS_2_29 = { 'X-Mantis-Version': '2.29.0' };
-const parseResult = (r: { content: Array<{ text: string }> }) => JSON.parse(r.content[0]!.text) as Record<string, unknown>;
-
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -1858,14 +1854,6 @@ describe('update_issue – monitors', () => {
       expect(vi.mocked(fetch)).not.toHaveBeenCalled();
     });
 
-    it('rejects delete_files before any request, naming every disabled parameter', async () => {
-      const result = await guarded.callTool('update_issue', { id: 42, delete_files: [7], remove_monitors: ['jdoe'] }, { validate: true });
-
-      expect(result.isError).toBe(true);
-      expect(result.content[0]!.text).toContain('MANTIS_DISABLE_DESTRUCTIVE=true: remove_monitors, delete_files');
-      expect(vi.mocked(fetch)).not.toHaveBeenCalled();
-    });
-
     it('still adds monitors', async () => {
       const result = await guarded.callTool('update_issue', { id: 42, add_monitors: ['jdoe'], dry_run: true }, { validate: true });
 
@@ -2287,7 +2275,9 @@ describe('update_issue / create_issue – response "short"', () => {
 
 describe('update_issue – move_to_project', () => {
   const MOVED = { id: 42, summary: 'Moved', project: { id: 8, name: 'Target' }, monitors: [{ id: 3, name: 'alice' }] };
-  const movedResponse = () => makeResponse(200, JSON.stringify({ issue: MOVED }), MANTIS_2_29);
+  const v229 = { 'X-Mantis-Version': '2.29.0' };
+  const movedResponse = () => makeResponse(200, JSON.stringify({ issue: MOVED }), v229);
+  const parse = (r: { content: Array<{ text: string }> }) => JSON.parse(r.content[0]!.text) as Record<string, unknown>;
 
   it('posts the target project to /issues/{id}/move and returns the moved issue', async () => {
     vi.mocked(fetch).mockResolvedValueOnce(movedResponse());
@@ -2297,7 +2287,7 @@ describe('update_issue – move_to_project', () => {
     expect(result.isError).toBeUndefined();
     expect(fetchCall(0)).toMatchObject({ method: 'POST', body: { project: { id: 8 } } });
     expect(fetchCall(0).url).toContain('issues/42/move');
-    expect(parseResult(result)).toMatchObject({ id: 42, project: { id: 8, name: 'Target' } });
+    expect(parse(result)).toMatchObject({ id: 42, project: { id: 8, name: 'Target' } });
   });
 
   it('accepts the project as a JSON string and by name', async () => {
@@ -2311,7 +2301,7 @@ describe('update_issue – move_to_project', () => {
   it('moves before patching the fields, so they can use the target project', async () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce(movedResponse())
-      .mockResolvedValueOnce(makeResponse(200, JSON.stringify({ issues: [{ ...MOVED, category: { id: 5, name: 'Backend' } }] }), MANTIS_2_29));
+      .mockResolvedValueOnce(makeResponse(200, JSON.stringify({ issues: [{ ...MOVED, category: { id: 5, name: 'Backend' } }] }), v229));
 
     const result = await mockServer.callTool(
       'update_issue',
@@ -2321,11 +2311,11 @@ describe('update_issue – move_to_project', () => {
 
     expect(fetchCall(0).url).toContain('issues/42/move');
     expect(fetchCall(1)).toMatchObject({ method: 'PATCH', body: { category: { name: 'Backend' } } });
-    expect(parseResult(result)).toMatchObject({ project: { id: 8, name: 'Target' }, category: { id: 5, name: 'Backend' } });
+    expect(parse(result)).toMatchObject({ project: { id: 8, name: 'Target' }, category: { id: 5, name: 'Backend' } });
   });
 
   it('runs no other step when the move fails', async () => {
-    vi.mocked(fetch).mockResolvedValueOnce(makeResponse(403, JSON.stringify({ message: 'Access denied to move issue from source project.' }), MANTIS_2_29));
+    vi.mocked(fetch).mockResolvedValueOnce(makeResponse(403, JSON.stringify({ message: 'Access denied to move issue from source project.' }), v229));
 
     const result = await mockServer.callTool(
       'update_issue',
@@ -2341,7 +2331,7 @@ describe('update_issue – move_to_project', () => {
   it('reports a failed field update after a move inline, so the move is not retried', async () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce(movedResponse())
-      .mockResolvedValueOnce(makeResponse(400, JSON.stringify({ message: 'Category not found' }), MANTIS_2_29));
+      .mockResolvedValueOnce(makeResponse(400, JSON.stringify({ message: 'Category not found' }), v229));
 
     const result = await mockServer.callTool(
       'update_issue',
@@ -2350,7 +2340,7 @@ describe('update_issue – move_to_project', () => {
     );
 
     expect(result.isError).toBeUndefined();
-    const parsed = parseResult(result);
+    const parsed = parse(result);
     expect(parsed['project']).toEqual({ id: 8, name: 'Target' });
     expect(parsed['fields_error']).toContain('Category not found');
   });
@@ -2358,18 +2348,18 @@ describe('update_issue – move_to_project', () => {
   it('adds the note as its own step after the move', async () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce(movedResponse())
-      .mockResolvedValueOnce(makeResponse(201, JSON.stringify({ note: { id: 9, text: 'why' } }), MANTIS_2_29));
+      .mockResolvedValueOnce(makeResponse(201, JSON.stringify({ note: { id: 9, text: 'why' } }), v229));
 
     const result = await mockServer.callTool('update_issue', { id: 42, move_to_project: { id: 8 }, note: 'why' }, { validate: true });
 
     expect(fetchCall(1).url).toContain('issues/42/notes');
-    expect(parseResult(result)['note']).toMatchObject({ id: 9 });
+    expect(parse(result)['note']).toMatchObject({ id: 9 });
   });
 
   it('uses the monitors of the moved issue for monitor changes', async () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce(movedResponse())
-      .mockResolvedValueOnce(makeResponse(200, JSON.stringify({ issues: [MOVED] }), MANTIS_2_29));
+      .mockResolvedValueOnce(makeResponse(200, JSON.stringify({ issues: [MOVED] }), v229));
 
     const result = await mockServer.callTool(
       'update_issue',
@@ -2379,13 +2369,13 @@ describe('update_issue – move_to_project', () => {
 
     // bob does not monitor the moved issue: no DELETE request is needed
     expect(vi.mocked(fetch)).toHaveBeenCalledOnce();
-    expect(parseResult(result)['monitors']).toMatchObject({ not_monitoring: ['bob'] });
+    expect(parse(result)['monitors']).toMatchObject({ not_monitoring: ['bob'] });
   });
 
   it('dry_run shows the move without sending anything', async () => {
     const result = await mockServer.callTool('update_issue', { id: 42, move_to_project: { id: 8 }, dry_run: true }, { validate: true });
 
-    expect(parseResult(result)).toMatchObject({ dry_run: true, would_move_to_project: { id: 8 } });
+    expect(parse(result)).toMatchObject({ dry_run: true, would_move_to_project: { id: 8 } });
     expect(vi.mocked(fetch)).not.toHaveBeenCalled();
   });
 
@@ -2402,7 +2392,7 @@ describe('update_issue – move_to_project', () => {
   });
 
   it('keeps a plain 404 from MantisBT 2.29 (e.g. unknown issue)', async () => {
-    vi.mocked(fetch).mockResolvedValueOnce(makeResponse(404, JSON.stringify({ message: 'Issue #42 not found' }), MANTIS_2_29));
+    vi.mocked(fetch).mockResolvedValueOnce(makeResponse(404, JSON.stringify({ message: 'Issue #42 not found' }), v229));
 
     const result = await mockServer.callTool('update_issue', { id: 42, move_to_project: { id: 8 } }, { validate: true });
 
@@ -2410,100 +2400,4 @@ describe('update_issue – move_to_project', () => {
     expect(result.content[0]!.text).toContain('Issue #42 not found');
     expect(result.content[0]!.text).not.toContain('requires MantisBT 2.29');
   });
-});
-
-// ---------------------------------------------------------------------------
-// update_issue – delete_files (#8831, MantisBT 2.29)
-// ---------------------------------------------------------------------------
-
-describe('update_issue – delete_files', () => {
-  const deletedResponse = () => makeResponse(200, JSON.stringify({ issue: { id: 42, attachments: [] } }), MANTIS_2_29);
-
-  it('sends one DELETE per attachment and lists them as deleted_files', async () => {
-    vi.mocked(fetch).mockResolvedValueOnce(deletedResponse()).mockResolvedValueOnce(deletedResponse());
-
-    const result = await mockServer.callTool('update_issue', { id: 42, delete_files: [7, 8] }, { validate: true });
-
-    expect(result.isError).toBeUndefined();
-    expect(fetchCall(0)).toMatchObject({ method: 'DELETE' });
-    expect(fetchCall(0).url).toContain('issues/42/files/7');
-    expect(fetchCall(1).url).toContain('issues/42/files/8');
-    expect(parseResult(result)['deleted_files']).toEqual([7, 8]);
-  });
-
-  it('accepts attachment IDs as strings', async () => {
-    vi.mocked(fetch).mockResolvedValueOnce(deletedResponse());
-
-    const result = await mockServer.callTool('update_issue', { id: 42, delete_files: ['7'] }, { validate: true });
-
-    expect(parseResult(result)['deleted_files']).toEqual([7]);
-  });
-
-  it('keeps deleting after one failure and reports it inline', async () => {
-    vi.mocked(fetch)
-      .mockResolvedValueOnce(makeResponse(404, JSON.stringify({ message: 'File not found' }), MANTIS_2_29))
-      .mockResolvedValueOnce(deletedResponse());
-
-    const result = await mockServer.callTool('update_issue', { id: 42, delete_files: [7, 8] }, { validate: true });
-
-    expect(result.isError).toBeUndefined();
-    const parsed = parseResult(result);
-    expect(parsed['deleted_files']).toEqual([8]);
-    expect(parsed['files_error']).toContain('file 7: ');
-    expect(parsed['files_error']).toContain('File not found');
-  });
-
-  it('is an error when no attachment could be deleted and nothing else was asked', async () => {
-    vi.mocked(fetch).mockResolvedValueOnce(makeResponse(403, JSON.stringify({ message: 'Access denied' }), MANTIS_2_29));
-
-    const result = await mockServer.callTool('update_issue', { id: 42, delete_files: [7] }, { validate: true });
-
-    expect(result.isError).toBe(true);
-    expect(result.content[0]!.text).toContain('Access denied');
-  });
-
-  it('reports a failed PATCH inline once an attachment was deleted', async () => {
-    vi.mocked(fetch)
-      .mockResolvedValueOnce(deletedResponse())
-      .mockResolvedValueOnce(makeResponse(400, JSON.stringify({ message: 'Invalid summary' }), MANTIS_2_29));
-
-    const result = await mockServer.callTool('update_issue', { id: 42, delete_files: [7], fields: { summary: '' } }, { validate: true });
-
-    expect(result.isError).toBeUndefined();
-    expect(parseResult(result)).toMatchObject({ deleted_files: [7], fields_error: expect.stringContaining('Invalid summary') });
-  });
-
-  it('explains that MantisBT 2.29 is needed when 2.28 answers 405', async () => {
-    vi.mocked(fetch).mockResolvedValueOnce(makeResponse(405, JSON.stringify({ message: 'Method not allowed' }), { 'X-Mantis-Version': '2.28.4' }));
-
-    const result = await mockServer.callTool('update_issue', { id: 42, delete_files: [7] }, { validate: true });
-
-    expect(result.isError).toBe(true);
-    expect(result.content[0]!.text).toContain('requires MantisBT 2.29 or newer');
-  });
-
-  it('stops after the first missing-endpoint error instead of repeating the hint per file', async () => {
-    vi.mocked(fetch).mockResolvedValue(makeResponse(405, JSON.stringify({ message: 'Method not allowed' }), { 'X-Mantis-Version': '2.28.4' }));
-
-    const result = await mockServer.callTool('update_issue', { id: 42, delete_files: [7, 8, 9] }, { validate: true });
-
-    expect(vi.mocked(fetch)).toHaveBeenCalledOnce();
-    expect(result.content[0]!.text.match(/requires MantisBT 2\.29/g)).toHaveLength(1);
-  });
-
-  it('returns the issue from the last DELETE when no other step ran', async () => {
-    vi.mocked(fetch).mockResolvedValueOnce(makeResponse(200, JSON.stringify({ issue: { id: 42, summary: 'Still here', attachments: [] } }), MANTIS_2_29));
-
-    const result = await mockServer.callTool('update_issue', { id: 42, delete_files: [7], response: 'short' }, { validate: true });
-
-    expect(parseResult(result)).toMatchObject({ id: 42, summary: 'Still here', deleted_files: [7] });
-  });
-
-  it('dry_run shows the attachments without deleting them', async () => {
-    const result = await mockServer.callTool('update_issue', { id: 42, delete_files: [7], dry_run: true }, { validate: true });
-
-    expect(parseResult(result)).toMatchObject({ would_delete_files: [7] });
-    expect(vi.mocked(fetch)).not.toHaveBeenCalled();
-  });
-
 });

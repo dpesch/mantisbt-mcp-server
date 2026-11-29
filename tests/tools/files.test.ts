@@ -421,3 +421,43 @@ describe('upload_file (HTTP transport)', () => {
     expect(readFile).not.toHaveBeenCalled();
   });
 });
+
+// ---------------------------------------------------------------------------
+// delete_file (#8831, MantisBT 2.29)
+// ---------------------------------------------------------------------------
+
+describe('delete_file', () => {
+  it('is registered', () => {
+    expect(mockServer.hasToolRegistered('delete_file')).toBe(true);
+  });
+
+  it('sends DELETE /issues/{id}/files/{file_id} and confirms', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(makeResponse(200, JSON.stringify({ issue: { id: 42 } }), { 'X-Mantis-Version': '2.29.0' }));
+
+    const result = await mockServer.callTool('delete_file', { issue_id: 42, file_id: '7' }, { validate: true });
+
+    expect(result.isError).toBeUndefined();
+    const [url, init] = vi.mocked(fetch).mock.calls[0]! as [string, RequestInit];
+    expect(url).toContain('issues/42/files/7');
+    expect(init.method).toBe('DELETE');
+    expect(result.content[0]!.text).toBe('Attachment #7 deleted from issue #42.');
+  });
+
+  it('passes MantisBT errors through', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(makeResponse(400, JSON.stringify({ message: 'Attachment does not belong to issue.' }), { 'X-Mantis-Version': '2.29.0' }));
+
+    const result = await mockServer.callTool('delete_file', { issue_id: 42, file_id: 7 }, { validate: true });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0]!.text).toContain('Attachment does not belong to issue.');
+  });
+
+  it('explains that MantisBT 2.29 is needed when 2.28 answers 405', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(makeResponse(405, JSON.stringify({ message: 'Method not allowed' }), { 'X-Mantis-Version': '2.28.4' }));
+
+    const result = await mockServer.callTool('delete_file', { issue_id: 42, file_id: 7 }, { validate: true });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0]!.text).toContain('requires MantisBT 2.29 or newer');
+  });
+});

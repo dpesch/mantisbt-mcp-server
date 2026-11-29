@@ -120,7 +120,7 @@ Endet `MANTIS_BASE_URL` auf `/api/rest/index.php`, wird das index.php-Routing au
 
 ### Nur bestimmte Tool-Gruppen anbieten
 
-Standardmäßig sind alle 41 Tools aktiv (Suche deaktiviert). Mit `MANTIS_TOOLSETS` lassen sich nur die benötigten Gruppen laden – das hält den Kontext des Modells kürzer. Mit `MANTIS_DISABLE_DESTRUCTIVE=true` werden alle destruktiven Tools ausgeblendet, unabhängig von den aktiven Gruppen; `update_issue` lehnt dann auch `remove_monitors` und `delete_files` ab.
+Standardmäßig sind alle 42 Tools aktiv (Suche deaktiviert). Mit `MANTIS_TOOLSETS` lassen sich nur die benötigten Gruppen laden – das hält den Kontext des Modells kürzer. Mit `MANTIS_DISABLE_DESTRUCTIVE=true` werden alle destruktiven Tools ausgeblendet, unabhängig von den aktiven Gruppen; `update_issue` lehnt dann auch `remove_monitors` ab.
 
 Gültige Gruppennamen: `issues`, `notes`, `links`, `files`, `projects`, `versions`, `meta`, `search`. Ein unbekannter Name stoppt den Server beim Start mit einer Meldung, die die gültigen Namen auflistet. Veraltete Tools gehören immer zur gleichen Gruppe wie ihr Ersatz. Die vollständige Zuordnung von Gruppe zu Tools findet sich unter [Angebotene Tools einschränken im README](../README.de.md#angebotene-tools-einschränken).
 
@@ -1270,41 +1270,30 @@ Gibt alle Dateianhänge eines Issues über serverseitige Feldprojektion zurück.
 
 ---
 
-### Anhänge löschen
+### Anhang löschen
 
-Löscht Anhänge eines Issues. Erfordert MantisBT 2.29 oder neuer; ältere Server liefern eine entsprechende Fehlermeldung. Wird abgelehnt, wenn der Server mit `MANTIS_DISABLE_DESTRUCTIVE=true` läuft.
+Löscht einen Anhang eines Issues dauerhaft. Erfordert MantisBT 2.29 oder neuer; ältere Server liefern eine entsprechende Fehlermeldung. Das Tool ist ausgeblendet, wenn der Server mit `MANTIS_DISABLE_DESTRUCTIVE=true` läuft.
 
-**Tool:** `update_issue`
+**Tool:** `delete_file`
 
 **Parameter:**
-- `id` – numerische Issue-ID
-- `delete_files` – Array von Anhang-IDs (aus `get_issue`, Feld `attachments`)
+- `issue_id` – numerische Issue-ID
+- `file_id` – Anhang-ID (aus `get_issue`, Feld `attachments`)
 
 **Anfrage:**
 
 ```json
 {
-  "id": 1042,
-  "delete_files": [23, 24],
-  "response": "short"
+  "issue_id": 1042,
+  "file_id": 23
 }
 ```
 
 **Antwort:**
 
-```json
-{
-  "id": 1042,
-  "summary": "Login-Button auf mobilem Safari reagiert nicht",
-  "status": { "id": 50, "name": "assigned" },
-  "resolution": { "id": 10, "name": "open" },
-  "updated_at": "2024-11-06T11:45:00+00:00",
-  "view_url": "https://mantis.example.com/view.php?id=1042",
-  "deleted_files": [23, 24]
-}
 ```
-
-> **Hinweis:** Jeder Anhang wird einzeln gelöscht. Scheitert einer (etwa eine ID, die nicht zum Issue gehört), werden die übrigen trotzdem gelöscht, und die Antwort meldet `files_error`. Zusammen mit `fields` werden die Anhänge zuerst gelöscht, damit das aktualisierte Issue in der Antwort nur noch die verbliebenen enthält.
+Attachment #23 deleted from issue #1042.
+```
 
 ---
 

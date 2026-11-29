@@ -12,7 +12,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 ### Added
 
 - `update_issue` can move an issue to another project with the new optional `move_to_project` parameter (`{ id }` or `{ name }`), using the `POST /issues/{id}/move` endpoint of MantisBT 2.29 (#8830). The move runs before all other steps, so `fields` can set a category or version of the target project in the same call; if the move fails, nothing else is changed, and a field failure after a successful move is reported as `fields_error`. On older MantisBT versions the tool explains that 2.29 is required.
-- `update_issue` can delete attachments with the new optional `delete_files` parameter (attachment IDs), using the `DELETE /issues/{id}/files/{file_id}` endpoint of MantisBT 2.29 (#8831). The deleted IDs come back as `deleted_files`; a failing ID does not stop the others and is reported as `files_error`. The attachments are deleted before `fields` are changed, so the updated issue already lists only the remaining ones. Rejected when the server runs with `MANTIS_DISABLE_DESTRUCTIVE=true`; older MantisBT versions get a hint that 2.29 is required.
+- New tool `delete_file` (group `files`) deletes an attachment of an issue, using the `DELETE /issues/{id}/files/{file_id}` endpoint of MantisBT 2.29 (#8831). It is marked destructive, so MCP clients ask for confirmation and `MANTIS_DISABLE_DESTRUCTIVE=true` hides it; older MantisBT versions get a hint that 2.29 is required.
 
 ### Changed
 

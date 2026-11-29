@@ -120,7 +120,7 @@ When `MANTIS_BASE_URL` ends with `/api/rest/index.php`, index.php routing is ena
 
 ### Offer only some tool groups
 
-By default all 41 tools are active (search off). Restrict them with `MANTIS_TOOLSETS` to keep the model's context shorter and load only what is needed for the task. Use `MANTIS_DISABLE_DESTRUCTIVE=true` to hide every destructive tool regardless of the active groups; `update_issue` then also rejects `remove_monitors` and `delete_files`.
+By default all 42 tools are active (search off). Restrict them with `MANTIS_TOOLSETS` to keep the model's context shorter and load only what is needed for the task. Use `MANTIS_DISABLE_DESTRUCTIVE=true` to hide every destructive tool regardless of the active groups; `update_issue` then also rejects `remove_monitors`.
 
 Valid group names: `issues`, `notes`, `links`, `files`, `projects`, `versions`, `meta`, `search`. An unknown name stops the server at startup with a message listing the valid ones. Deprecated tools always belong to the same group as their replacement. For the complete group-to-tool mapping see [Limit the offered tools in the README](../README.md#limit-the-offered-tools).
 
@@ -1270,41 +1270,30 @@ Returns all file attachments for an issue using server-side field projection. Ea
 
 ---
 
-### Delete attachments
+### Delete an attachment
 
-Deletes attachments of an issue. Requires MantisBT 2.29 or newer; older servers get an error saying so. Rejected when the server runs with `MANTIS_DISABLE_DESTRUCTIVE=true`.
+Permanently deletes one attachment of an issue. Requires MantisBT 2.29 or newer; older servers get an error saying so. The tool is hidden when the server runs with `MANTIS_DISABLE_DESTRUCTIVE=true`.
 
-**Tool:** `update_issue`
+**Tool:** `delete_file`
 
 **Parameters:**
-- `id` — numeric issue ID
-- `delete_files` — array of attachment IDs (from `get_issue`, field `attachments`)
+- `issue_id` — numeric issue ID
+- `file_id` — attachment ID (from `get_issue`, field `attachments`)
 
 **Request:**
 
 ```json
 {
-  "id": 1042,
-  "delete_files": [23, 24],
-  "response": "short"
+  "issue_id": 1042,
+  "file_id": 23
 }
 ```
 
 **Response:**
 
-```json
-{
-  "id": 1042,
-  "summary": "Login button unresponsive on mobile Safari",
-  "status": { "id": 50, "name": "assigned" },
-  "resolution": { "id": 10, "name": "open" },
-  "updated_at": "2024-11-06T11:45:00+00:00",
-  "view_url": "https://mantis.example.com/view.php?id=1042",
-  "deleted_files": [23, 24]
-}
 ```
-
-> **Note:** Each attachment is deleted on its own. If one fails (for example an ID that does not belong to the issue), the others are still deleted and the response reports `files_error`. Combined with `fields`, the attachments are deleted first, so the updated issue in the response already lists only the remaining ones.
+Attachment #23 deleted from issue #1042.
+```
 
 ---
 

@@ -7,6 +7,7 @@ import { enrichIssue } from '../issue-enrich.js';
 import { getVersionHint } from '../version-hint.js';
 import { firstIssue, type IssueEnvelope } from '../issue-envelope.js';
 import { deprecationNote } from '../deprecation.js';
+import { requiresMantis229 } from '../mantis-features.js';
 
 function errorText(msg: string): string {
   const vh = getVersionHint();
@@ -142,6 +143,43 @@ Use this tool to attach files such as logs, screenshots, or patches to an existi
         const result = await client.post<unknown>(`issues/${issue_id}/files`, body);
         return {
           content: [{ type: 'text', text: JSON.stringify(result ?? { success: true }, null, 2) }],
+        };
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : String(error);
+        return { content: [{ type: 'text', text: errorText(msg) }], isError: true };
+      }
+    }
+  );
+
+  // ---------------------------------------------------------------------------
+  // delete_file
+  // ---------------------------------------------------------------------------
+
+  server.registerTool(
+    'delete_file',
+    {
+      title: 'Delete File Attachment',
+      description: `Permanently delete a file attachment from a MantisBT issue. This action is irreversible — the file cannot be recovered.
+
+Requires MantisBT 2.29 or newer; older servers get an error saying so. Returns a plain-text confirmation on success. Returns an error if the attachment does not belong to the issue or the current user lacks permission to delete it.
+
+Prerequisites: obtain file_id from get_issue (attachments[].id).`,
+      inputSchema: z.object({
+        issue_id: z.coerce.number().int().positive().describe('Numeric issue ID that owns the attachment'),
+        file_id: z.coerce.number().int().positive().describe('Numeric attachment ID to delete — obtain from get_issue (attachments[].id)'),
+      }),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+      },
+    },
+    async ({ issue_id, file_id }) => {
+      try {
+        await requiresMantis229(client, 'Deleting an attachment (delete_file)',
+          () => client.delete<unknown>(`issues/${issue_id}/files/${file_id}`));
+        return {
+          content: [{ type: 'text', text: `Attachment #${file_id} deleted from issue #${issue_id}.` }],
         };
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
