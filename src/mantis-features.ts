@@ -6,6 +6,14 @@ import { MantisApiError, type MantisClient } from './client.js';
  */
 const ENDPOINTS_2_29: [number, number, number] = [2, 29, 0];
 
+/** The server is too old for the endpoint; retrying with other input is pointless. */
+export class UnsupportedByMantisError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'UnsupportedByMantisError';
+  }
+}
+
 /**
  * Runs a call to an endpoint that MantisBT added in 2.29. Older servers
  * answer 404 (no route) or 405 (the path exists for other methods only, e.g.
@@ -19,7 +27,7 @@ export async function requiresMantis229<T>(client: MantisClient, feature: string
   } catch (error) {
     const missingEndpoint = error instanceof MantisApiError && (error.statusCode === 404 || error.statusCode === 405);
     if (missingEndpoint && !client.serverVersionAtLeast(ENDPOINTS_2_29)) {
-      throw new Error(`${feature} requires MantisBT 2.29 or newer. ${error.message}`);
+      throw new UnsupportedByMantisError(`${feature} requires MantisBT 2.29 or newer. ${error.message}`);
     }
     throw error;
   }

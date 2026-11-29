@@ -13,7 +13,7 @@ import { postNote, noteEditsSchema, prepareNoteEdits, verifyNoteEdits } from './
 import { applyMonitorChanges } from './monitors.js';
 import { firstIssue, type IssueEnvelope } from '../issue-envelope.js';
 import { deprecationNote, REMOVAL_VERSION } from '../deprecation.js';
-import { requiresMantis229 } from '../mantis-features.js';
+import { requiresMantis229, UnsupportedByMantisError } from '../mantis-features.js';
 
 function errorText(msg: string): string {
   const vh = getVersionHint();
@@ -598,6 +598,31 @@ For the handler, prefer the username field (resolved server-side) over handler_i
     return enrichedIssue(id, client.patch<IssueEnvelope>(`issues/${id}`, patch));
   }
 
+  /**
+   * Deletes attachments one by one; one failure does not stop the others,
+   * except on a server without the endpoint. Each DELETE answers with the
+   * issue; the last one is kept as the current state.
+   */
+  async function deleteFiles(id: number, fileIds: number[]): Promise<{ deleted: number[]; problems: string[]; issue?: MantisIssue }> {
+    const deleted: number[] = [];
+    const problems: string[] = [];
+    let issue: MantisIssue | undefined;
+    for (const fileId of fileIds) {
+      try {
+        issue = await enrichedIssue(id, requiresMantis229(client, 'Deleting attachments (delete_files)',
+          () => client.delete<IssueEnvelope>(`issues/${id}/files/${fileId}`)));
+        deleted.push(fileId);
+      } catch (error) {
+        if (error instanceof UnsupportedByMantisError) {
+          problems.push(error.message);
+          break;
+        }
+        problems.push(`file ${fileId}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    return { deleted, problems, issue };
+  }
+
   function moveIssue(id: number, project: { id?: number; name?: string }): Promise<MantisIssue> {
     return enrichedIssue(id, requiresMantis229(client, 'Moving an issue (move_to_project)',
       () => client.post<IssueEnvelope>(`issues/${id}/move`, { project })));
@@ -634,15 +659,18 @@ Use the optional "note" parameter to append a note in the same call (e.g. the re
 
 Use "move_to_project" ({ id } or { name }) to move the issue to another project (requires MantisBT 2.29 or newer, the move_bug_threshold in the current project and the report_bug_threshold in the target project). The move runs first, so "fields" can set a category or version of the target project in the same call.
 
+Use "delete_files" (attachment IDs from get_issue) to delete attachments of the issue (requires MantisBT 2.29 or newer). The response lists them under "deleted_files".
+
 Use "add_monitors" / "remove_monitors" (lists of MantisBT login names) to change who watches the issue — "fields" may be omitted then. The response contains "monitors" with added/removed/not_monitoring and the current monitor list. Adding or removing other users requires the monitor_add_others_bug_threshold / monitor_delete_others_bug_threshold access level.
 
 The response is the updated issue. With response: "short" it holds only id, summary, status, resolution, updated_at, view_url and the fields that were changed (project after a move; custom_fields and notes narrowed to the changed entries; an appended note as { id, view_url }) — use it for routine changes. Default is "full"; it changes to "short" in ${REMOVAL_VERSION}.
 
-Steps run in order: move, fields, monitors, note. If the move fails, no other step runs. Once one step succeeded, a later failure is reported inline ("fields_error" when the fields could not be changed after a move, "notes_error" when a note edit was not applied, "monitors_error", "note_error") instead of failing the call — do not retry the steps that went through. Only if every requested step failed is the call an error.`,
+Steps run in order: move, delete files, fields, monitors, note. If the move fails, no other step runs. Once one step succeeded, a later failure is reported inline ("files_error", "fields_error" when the fields could not be changed after an earlier step, "notes_error" when a note edit was not applied, "monitors_error", "note_error") instead of failing the call — do not retry the steps that went through. Only if every requested step failed is the call an error.`,
       inputSchema: z.object({
         id: z.coerce.number().int().positive().describe('Numeric issue ID to update'),
         move_to_project: z.preprocess(coerceJson, ref.optional()).describe('Move the issue to this project before any other step: { id } or { name }. Requires MantisBT 2.29 or newer. Use list_projects to find project IDs.'),
         add_monitors: z.array(z.string().min(1)).min(1).optional().describe('MantisBT login names to add as monitors (watchers) of the issue'),
+        delete_files: z.array(z.coerce.number().int().positive()).min(1).optional().describe('Attachment IDs to delete from the issue (from get_issue, "attachments"). Requires MantisBT 2.29 or newer. Rejected when the server runs with MANTIS_DISABLE_DESTRUCTIVE=true'),
         remove_monitors: z.array(z.string().min(1)).min(1).optional().describe('MantisBT login names to remove from the monitors of the issue; names that are not monitoring are ignored. Rejected when the server runs with MANTIS_DISABLE_DESTRUCTIVE=true'),
         dry_run: z.preprocess(coerceBool, z.boolean().optional()).describe('If true, return the patch payload that would be sent without actually updating the issue. Useful for previewing changes before committing them.'),
         note: z.string().min(1).optional().describe('Optional note text appended after a successful update (e.g. reason for a status change). Replaces a separate add_note call.'),
@@ -668,7 +696,7 @@ Steps run in order: move, fields, monitors, note. If the move fails, no other st
             view_state: ref.optional(),
             custom_fields: z.array(customFieldEntry).optional(),
             notes: noteEditsSchema.optional(),
-          }).strict().optional().describe('Fields to update (partial update — only provided fields are changed; unknown keys are rejected). May be omitted when only move_to_project, add_monitors, remove_monitors or note are given.')
+          }).strict().optional().describe('Fields to update (partial update — only provided fields are changed; unknown keys are rejected). May be omitted when only move_to_project, delete_files, add_monitors, remove_monitors or note are given.')
         ),
       }),
       annotations: {
@@ -677,21 +705,22 @@ Steps run in order: move, fields, monitors, note. If the move fails, no other st
         idempotentHint: false,
       },
     },
-    async ({ id, move_to_project, fields, dry_run, note, note_view_state, add_monitors, remove_monitors, response: responseMode }) => {
+    async ({ id, move_to_project, delete_files, fields, dry_run, note, note_view_state, add_monitors, remove_monitors, response: responseMode }) => {
       const fieldChanges = fields ?? {};
       const hasFields = Object.keys(fieldChanges).length > 0;
       const hasMonitorChanges = add_monitors !== undefined || remove_monitors !== undefined;
 
-      if (!hasFields && !hasMonitorChanges && note === undefined && move_to_project === undefined) {
+      if (!hasFields && !hasMonitorChanges && note === undefined && move_to_project === undefined && delete_files === undefined) {
         return {
-          content: [{ type: 'text', text: errorText('Nothing to update — pass fields, move_to_project, add_monitors, remove_monitors or note.') }],
+          content: [{ type: 'text', text: errorText('Nothing to update — pass fields, move_to_project, delete_files, add_monitors, remove_monitors or note.') }],
           isError: true,
         };
       }
       // remove_monitor is hidden then; the same removal must not run here (#8621).
-      if (disableDestructive && remove_monitors !== undefined) {
+      const destructive = [remove_monitors && 'remove_monitors', delete_files && 'delete_files'].filter(Boolean);
+      if (disableDestructive && destructive.length > 0) {
         return {
-          content: [{ type: 'text', text: errorText('remove_monitors is disabled — this server runs with MANTIS_DISABLE_DESTRUCTIVE=true.') }],
+          content: [{ type: 'text', text: errorText(`Disabled because this server runs with MANTIS_DISABLE_DESTRUCTIVE=true: ${destructive.join(', ')}.`) }],
           isError: true,
         };
       }
@@ -717,6 +746,7 @@ Steps run in order: move, fields, monitors, note. If the move fails, no other st
                 dry_run: true,
                 id,
                 ...(move_to_project && { would_move_to_project: move_to_project }),
+                ...(delete_files && { would_delete_files: delete_files }),
                 would_patch: patchFields,
                 ...(add_monitors && { would_add_monitors: add_monitors }),
                 ...(remove_monitors && { would_remove_monitors: remove_monitors }),
@@ -729,6 +759,11 @@ Steps run in order: move, fields, monitors, note. If the move fails, no other st
         const short = responseMode === 'short';
         // A failed move ends the call: the fields may belong to the target project.
         const moved = move_to_project ? await moveIssue(id, move_to_project) : undefined;
+        // Before the PATCH, so its response already lists the remaining attachments.
+        const { deleted: deletedFiles, problems: fileProblems, issue: afterDeletion } = delete_files
+          ? await deleteFiles(id, delete_files)
+          : { deleted: [], problems: [], issue: undefined };
+        const earlierStepSucceeded = moved !== undefined || deletedFiles.length > 0;
 
         let patched: MantisIssue | undefined;
         let fieldsFailure: string | undefined;
@@ -736,13 +771,13 @@ Steps run in order: move, fields, monitors, note. If the move fails, no other st
           try {
             patched = await patchIssueFields(id, patchFields);
           } catch (patchError) {
-            // After a move the caller must not retry it, so report inline.
-            if (!moved) throw patchError;
+            // The caller must not retry an earlier step, so report inline.
+            if (!earlierStepSucceeded) throw patchError;
             fieldsFailure = patchError instanceof Error ? patchError.message : String(patchError);
           }
         }
 
-        const latest = patched ?? moved;
+        const latest = patched ?? afterDeletion ?? moved;
         const shortChanges = moved ? { ...fieldChanges, project: moved.project } : fieldChanges;
         const response: Record<string, unknown> = latest
           ? (short ? shortUpdatedIssue(latest, shortChanges) : { ...latest })
@@ -756,7 +791,7 @@ Steps run in order: move, fields, monitors, note. If the move fails, no other st
         // otherwise the caller would retry changes that already went through.
         // Only if every requested step failed is the call an error. The field
         // step succeeded unless note edits failed and no other field was sent.
-        let succeeded = moved !== undefined || (patched !== undefined
+        let succeeded = earlierStepSucceeded || (patched !== undefined
           && (noteProblems.length === 0 || Object.keys(fieldChanges).some(k => k !== 'notes')));
         const failures: string[] = [];
         const describeFailure = (what: string, detail: string): string => {
@@ -767,6 +802,10 @@ Steps run in order: move, fields, monitors, note. If the move fails, no other st
           return message;
         };
 
+        if (deletedFiles.length > 0) response['deleted_files'] = deletedFiles;
+        if (fileProblems.length > 0) {
+          response['files_error'] = describeFailure('deleting attachments', `${fileProblems.join('; ')}.`);
+        }
         if (fieldsFailure !== undefined) {
           response['fields_error'] = describeFailure('changing the fields', `${fieldsFailure}.`);
         }

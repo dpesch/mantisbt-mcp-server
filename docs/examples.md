@@ -78,6 +78,8 @@ Practical examples of how to interact with MantisBT through Claude once the MCP 
 
 > "What files are attached to issue #930?"
 
+> "Delete the outdated screenshot from issue #930."
+
 ---
 
 ### Relationships

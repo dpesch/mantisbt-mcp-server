@@ -120,7 +120,7 @@ Endet `MANTIS_BASE_URL` auf `/api/rest/index.php`, wird das index.php-Routing au
 
 ### Nur bestimmte Tool-Gruppen anbieten
 
-Standardmäßig sind alle 41 Tools aktiv (Suche deaktiviert). Mit `MANTIS_TOOLSETS` lassen sich nur die benötigten Gruppen laden – das hält den Kontext des Modells kürzer. Mit `MANTIS_DISABLE_DESTRUCTIVE=true` werden alle destruktiven Tools ausgeblendet, unabhängig von den aktiven Gruppen; `update_issue` lehnt dann auch `remove_monitors` ab.
+Standardmäßig sind alle 41 Tools aktiv (Suche deaktiviert). Mit `MANTIS_TOOLSETS` lassen sich nur die benötigten Gruppen laden – das hält den Kontext des Modells kürzer. Mit `MANTIS_DISABLE_DESTRUCTIVE=true` werden alle destruktiven Tools ausgeblendet, unabhängig von den aktiven Gruppen; `update_issue` lehnt dann auch `remove_monitors` und `delete_files` ab.
 
 Gültige Gruppennamen: `issues`, `notes`, `links`, `files`, `projects`, `versions`, `meta`, `search`. Ein unbekannter Name stoppt den Server beim Start mit einer Meldung, die die gültigen Namen auflistet. Veraltete Tools gehören immer zur gleichen Gruppe wie ihr Ersatz. Die vollständige Zuordnung von Gruppe zu Tools findet sich unter [Angebotene Tools einschränken im README](../README.de.md#angebotene-tools-einschränken).
 
@@ -1267,6 +1267,44 @@ Gibt alle Dateianhänge eines Issues über serverseitige Feldprojektion zurück.
 ```
 
 > **Veraltet:** `list_issue_files` wird in 2.0.0 entfernt – stattdessen `get_issue` mit `select: "id,attachments"` wie oben gezeigt verwenden.
+
+---
+
+### Anhänge löschen
+
+Löscht Anhänge eines Issues. Erfordert MantisBT 2.29 oder neuer; ältere Server liefern eine entsprechende Fehlermeldung. Wird abgelehnt, wenn der Server mit `MANTIS_DISABLE_DESTRUCTIVE=true` läuft.
+
+**Tool:** `update_issue`
+
+**Parameter:**
+- `id` – numerische Issue-ID
+- `delete_files` – Array von Anhang-IDs (aus `get_issue`, Feld `attachments`)
+
+**Anfrage:**
+
+```json
+{
+  "id": 1042,
+  "delete_files": [23, 24],
+  "response": "short"
+}
+```
+
+**Antwort:**
+
+```json
+{
+  "id": 1042,
+  "summary": "Login-Button auf mobilem Safari reagiert nicht",
+  "status": { "id": 50, "name": "assigned" },
+  "resolution": { "id": 10, "name": "open" },
+  "updated_at": "2024-11-06T11:45:00+00:00",
+  "view_url": "https://mantis.example.com/view.php?id=1042",
+  "deleted_files": [23, 24]
+}
+```
+
+> **Hinweis:** Jeder Anhang wird einzeln gelöscht. Scheitert einer (etwa eine ID, die nicht zum Issue gehört), werden die übrigen trotzdem gelöscht, und die Antwort meldet `files_error`. Zusammen mit `fields` werden die Anhänge zuerst gelöscht, damit das aktualisierte Issue in der Antwort nur noch die verbliebenen enthält.
 
 ---
 
