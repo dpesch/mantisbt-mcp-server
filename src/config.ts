@@ -78,7 +78,7 @@ async function readDotEnvLocal(): Promise<void> {
       if (match) {
         const key = match[1]!.trim();
         const value = match[2]!.trim().replace(/^["']|["']$/g, '');
-        if (!process.env[key]) process.env[key] = value;
+        if (!process.env[key]?.trim()) process.env[key] = value;
       }
     }
   } catch {
