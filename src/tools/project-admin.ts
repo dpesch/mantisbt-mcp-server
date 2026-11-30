@@ -26,7 +26,7 @@ interface ApiCategory extends MantisCategory {
   handler?: MantisIdName;
 }
 
-const PERMISSION_NOTE = 'Requires MantisBT 2.29 or newer and the manage_project_threshold access level (MantisBT default: manager); linking custom fields also needs custom_field_link_threshold.';
+const PERMISSION_NOTE = 'Requires MantisBT 2.29 or newer and the manage_project_threshold access level (MantisBT default: manager); linking or unlinking custom fields also needs custom_field_link_threshold.';
 
 const ref = z.object({ id: z.coerce.number().int().positive().optional(), name: z.string().min(1).optional() })
   .refine(o => o.id !== undefined || o.name !== undefined, { message: "At least one of 'id' or 'name' must be provided" });
