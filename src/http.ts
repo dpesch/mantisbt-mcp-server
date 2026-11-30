@@ -1,33 +1,33 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { createHash } from 'node:crypto';
-import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
+import { createServer, type IncomingHttpHeaders, type Server, type ServerResponse } from 'node:http';
 
 import { parseMaxBodySize, readBody } from './http-body.js';
 import type { StartupConfig } from './config.js';
-import { normalizeBaseUrl, type MantisClient } from './client.js';
+import type { MantisClient } from './client.js';
 import { requestContext } from './context.js';
 
-export type HttpAuthResult =
+type HttpAuthResult =
   | { authorized: true; apiKey?: string }
   | { authorized: false; error: string };
 
-export function extractBearerToken(authHeader: string | string[] | undefined): string | undefined {
-  const raw = Array.isArray(authHeader) ? authHeader[0] : authHeader;
-  if (!raw) return undefined;
-  const match = raw.match(/^Bearer\s+(.+)$/i);
-  const token = match?.[1]?.trim();
-  return token ? token : undefined;
+function extractBearerToken(authHeader: string | undefined): string | undefined {
+  return authHeader?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim() || undefined;
 }
 
-export function resolveHttpRequestAuth(
+/**
+ * Who may call /mcp, and with which MantisBT key. `apiKey` is only set for a
+ * caller's own key; without it the request runs with MANTIS_API_KEY.
+ */
+function resolveHttpRequestAuth(
   headers: IncomingHttpHeaders,
   startupConfig: Pick<StartupConfig, 'httpAuthMode' | 'httpToken'>,
-  fallbackApiKey: string | undefined = process.env.MANTIS_API_KEY,
 ): HttpAuthResult {
   const bearerToken = extractBearerToken(headers['authorization']);
+  // Node joins repeated custom headers into one string.
   const xApiKeyRaw = headers['x-mantis-api-key'];
-  const xApiKey = (Array.isArray(xApiKeyRaw) ? xApiKeyRaw[0] : xApiKeyRaw)?.trim() || undefined;
+  const xApiKey = typeof xApiKeyRaw === 'string' ? xApiKeyRaw.trim() || undefined : undefined;
 
   if (startupConfig.httpAuthMode === 'mantis-key') {
     const userApiKey = xApiKey ?? bearerToken;
@@ -44,11 +44,7 @@ export function resolveHttpRequestAuth(
   if (!startupConfig.httpToken || bearerToken !== startupConfig.httpToken) {
     return { authorized: false, error: 'Unauthorized' };
   }
-
-  return {
-    authorized: true,
-    apiKey: xApiKey ?? (fallbackApiKey?.trim() || undefined),
-  };
+  return { authorized: true, apiKey: xApiKey };
 }
 
 const KEY_CHECK_TTL_MS = 5 * 60_000;
@@ -62,10 +58,10 @@ const KEY_CHECK_MAX_ENTRIES = 1_000;
  * per key hash for a few minutes, so a caller pays the round trip once. A
  * failed round trip (network, timeout) rejects and is not cached.
  */
-export function createApiKeyVerifier(
+function createApiKeyVerifier(
   client: Pick<MantisClient, 'getLoginMethod'>,
-  ttlMs = KEY_CHECK_TTL_MS,
 ): (apiKey: string) => Promise<boolean> {
+  // Insertion-ordered, so the first entry is the oldest.
   const checked = new Map<string, { valid: Promise<boolean>; expires: number }>();
   return (apiKey) => {
     const id = createHash('sha256').update(apiKey).digest('hex');
@@ -73,13 +69,19 @@ export function createApiKeyVerifier(
     const hit = checked.get(id);
     if (hit && hit.expires > now) return hit.valid;
 
-    if (checked.size >= KEY_CHECK_MAX_ENTRIES) checked.clear();
+    checked.delete(id);
+    if (checked.size >= KEY_CHECK_MAX_ENTRIES) checked.delete(checked.keys().next().value!);
     const valid = requestContext.run({ apiKey }, () => client.getLoginMethod())
       .then(method => method === 'api-token');
-    checked.set(id, { valid, expires: now + ttlMs });
+    checked.set(id, { valid, expires: now + KEY_CHECK_TTL_MS });
     valid.catch(() => checked.delete(id));
     return valid;
   };
+}
+
+function sendJson(res: ServerResponse, status: number, body: unknown): void {
+  res.writeHead(status, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify(body));
 }
 
 export function createHttpServer(
@@ -102,8 +104,7 @@ export function createHttpServer(
     if (req.method === 'POST' && req.url === '/mcp') {
       const auth = resolveHttpRequestAuth(req.headers, startupConfig);
       if (!auth.authorized) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: auth.error }));
+        sendJson(res, 401, { error: auth.error });
         return;
       }
 
@@ -114,13 +115,11 @@ export function createHttpServer(
         try {
           valid = await verifyApiKey(auth.apiKey!);
         } catch {
-          res.writeHead(502, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'Could not verify the MantisBT API key' }));
+          sendJson(res, 502, { error: 'Could not verify the MantisBT API key' });
           return;
         }
         if (!valid) {
-          res.writeHead(401, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'Unauthorized: MantisBT did not accept the API key.' }));
+          sendJson(res, 401, { error: 'Unauthorized: MantisBT did not accept the API key.' });
           return;
         }
       }
@@ -132,8 +131,7 @@ export function createHttpServer(
       try {
         body = JSON.parse(raw.toString('utf8'));
       } catch {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'Bad Request' }));
+        sendJson(res, 400, { error: 'Bad Request' });
         return;
       }
 
@@ -141,10 +139,8 @@ export function createHttpServer(
       let releaseLock!: () => void;
       requestQueue = new Promise<void>(resolve => { releaseLock = resolve; });
 
-      const baseUrl = normalizeBaseUrl(process.env.MANTIS_BASE_URL ?? '');
-
       void prev.then(async () => {
-        await requestContext.run({ apiKey: auth.apiKey, baseUrl }, async () => {
+        await requestContext.run({ apiKey: auth.apiKey }, async () => {
           try {
             const transport = new StreamableHTTPServerTransport({
               sessionIdGenerator: undefined,
@@ -154,10 +150,7 @@ export function createHttpServer(
             await transport.handleRequest(req, res, body);
           } catch (err) {
             console.error('[HTTP handler error]', err instanceof Error ? err.stack : err);
-            if (!res.headersSent) {
-              res.writeHead(400, { 'Content-Type': 'application/json' });
-              res.end(JSON.stringify({ error: 'Bad Request' }));
-            }
+            if (!res.headersSent) sendJson(res, 400, { error: 'Bad Request' });
           } finally {
             await server.close();
             releaseLock();
@@ -165,8 +158,7 @@ export function createHttpServer(
         });
       });
     } else if (req.method === 'GET' && req.url === '/health') {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ status: 'ok', server: 'mantisbt-mcp-server', version }));
+      sendJson(res, 200, { status: 'ok', server: 'mantisbt-mcp-server', version });
     } else {
       res.writeHead(404);
       res.end();

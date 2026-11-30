@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // vi.mock must be at module top level — vitest hoists it automatically
 vi.mock('node:fs/promises');
@@ -349,15 +349,20 @@ describe('MetadataCache – per-request isolation', () => {
   const ROOT_DIR = '/tmp/root-cache';
   const BASE_URL = 'https://mantis.example.com';
 
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it('isolates cache directories per user API key when requestContext is active', async () => {
     vi.mocked(mkdir).mockResolvedValue(undefined);
     vi.mocked(writeFile).mockResolvedValue(undefined);
 
+    vi.stubEnv('MANTIS_BASE_URL', BASE_URL);
     const cache = new MetadataCache(CACHE_DIR, TTL, ROOT_DIR);
     const sample = makeSampleMetadata();
 
-    await requestContext.run({ apiKey: 'user-a', baseUrl: BASE_URL }, () => cache.save(sample));
-    await requestContext.run({ apiKey: 'user-b', baseUrl: BASE_URL }, () => cache.save(sample));
+    await requestContext.run({ apiKey: 'user-a' }, () => cache.save(sample));
+    await requestContext.run({ apiKey: 'user-b' }, () => cache.save(sample));
 
     const pathA = vi.mocked(writeFile).mock.calls[0][0] as string;
     const pathB = vi.mocked(writeFile).mock.calls[1][0] as string;

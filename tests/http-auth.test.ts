@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { request as httpRequest, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { makeResponse } from './helpers/mock-server.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -57,16 +58,11 @@ function makeMantisFetchMock(loginMethod: (apiKey: string) => string | null = ()
   return vi.fn().mockImplementation(async (url: string, init: RequestInit) => {
     const auth = String((init.headers as Record<string, string>).Authorization);
     const method = loginMethod(auth.replace(/^Bearer /, ''));
+    if (method === null) return makeResponse(401, '');
     const body = url.includes('users/me')
       ? JSON.stringify({ id: 7, name: 'alice', email: 'alice@example.com' })
       : JSON.stringify({});
-    return {
-      ok: method !== null,
-      status: method !== null ? 200 : 401,
-      statusText: method !== null ? 'OK' : 'Unauthorized',
-      text: async () => body,
-      headers: { get: (name: string) => (name === 'X-Mantis-LoginMethod' ? method : null) },
-    } as unknown as Response;
+    return makeResponse(200, body, { 'X-Mantis-LoginMethod': method });
   });
 }
 
@@ -75,6 +71,8 @@ function mantisAuth(mantisFetch: ReturnType<typeof makeMantisFetchMock>, index: 
   return ((mantisFetch.mock.calls[index]![1] as RequestInit).headers as Record<string, string>).Authorization;
 }
 
+const BUILD = { version: '1.0.0-test', built_at: '2026-01-01T00:00:00Z' };
+
 async function startTestHttpServer(): Promise<{ server: Server; port: number }> {
   vi.resetModules();
   const { getStartupConfig } = await import('../src/config.js');
@@ -82,11 +80,7 @@ async function startTestHttpServer(): Promise<{ server: Server; port: number }> 
   const { createHttpServer } = await import('../src/http.js');
 
   const startupConfig = await getStartupConfig();
-  const { server: mcpServer, client } = await createMcpServer(
-    'http',
-    { version: '1.0.0-test', built_at: '2026-01-01T00:00:00Z' },
-    startupConfig,
-  );
+  const { server: mcpServer, client } = await createMcpServer('http', BUILD, startupConfig);
   const httpServer = createHttpServer(mcpServer, startupConfig, '1.0.0-test', client);
   await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
   const { port } = httpServer.address() as AddressInfo;
@@ -171,18 +165,14 @@ describe('HTTP per-user authentication (end-to-end tool calls)', () => {
       });
       expect(callerRes.status).toBe(200);
       expect(mantisFetch).toHaveBeenCalledTimes(1);
-      expect((mantisFetch.mock.calls[0]![1] as RequestInit).headers).toMatchObject({
-        Authorization: 'alice-mantis-key',
-      });
+      expect(mantisAuth(mantisFetch, 0)).toBe('alice-mantis-key');
 
       const defaultRes = await postMcp(port, CALL_GET_CURRENT_USER, {
         'Authorization': 'Bearer gate-secret',
       });
       expect(defaultRes.status).toBe(200);
       expect(mantisFetch).toHaveBeenCalledTimes(2);
-      expect((mantisFetch.mock.calls[1]![1] as RequestInit).headers).toMatchObject({
-        Authorization: 'server-default-key',
-      });
+      expect(mantisAuth(mantisFetch, 1)).toBe('server-default-key');
     });
   });
 
@@ -283,7 +273,7 @@ describe('HTTP per-user authentication (end-to-end tool calls)', () => {
 
       vi.resetModules();
       const { createMcpServer } = await import('../src/server.js');
-      const { client } = await createMcpServer('http', { version: '1.0.0-test', built_at: '2026-01-01T00:00:00Z' });
+      const { client } = await createMcpServer('http', BUILD);
 
       await expect(client.get('users/me')).rejects.toThrow(/Missing MantisBT API key/);
       expect(mantisFetch).not.toHaveBeenCalled();

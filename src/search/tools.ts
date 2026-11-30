@@ -13,9 +13,9 @@ import { dateFilterSchema, matchesDateFilter, hasDateFilter, type DateFilter } f
 import { extractTerms, highlightText, extractSnippet, hasTermMatch } from './highlight.js';
 import { requestContext } from '../context.js';
 
+/** The index is built with MANTIS_API_KEY; a caller's own key must not read it. */
 function assertSharedSearchAllowed(): void {
-  const ctxKey = requestContext.getStore()?.apiKey;
-  if (ctxKey && ctxKey !== process.env.MANTIS_API_KEY) {
+  if (requestContext.getStore()?.apiKey) {
     throw new Error(
       'Semantic search is disabled for per-user API keys because the search index is shared per server instance.'
     );

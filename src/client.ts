@@ -105,10 +105,10 @@ function logDeprecationOnce(response: Response): void {
 export class MantisClient {
   private readonly credentialFactory?: CredentialFactory;
   private readonly responseObserver?: ResponseObserver;
-  private resolvedCredentials?: ResolvedCredentials;
+  /** Configured credentials; the API key is the default when no caller key is in the request context. */
+  private defaults?: ResolvedCredentials;
   /** MantisBT version from the last X-Mantis-Version header, null until one arrives. */
   private serverVersion: [number, number, number] | null = null;
-  private baseConfig?: { baseUrl: string; defaultApiKey?: string; useIndexPhp: boolean };
 
   constructor(baseUrl: string, apiKey: string, responseObserver?: ResponseObserver);
   constructor(baseUrl: string, apiKey: string, useIndexPhp: boolean, responseObserver?: ResponseObserver);
@@ -121,7 +121,7 @@ export class MantisClient {
   ) {
     if (typeof baseUrlOrFactory === 'string') {
       const useIndexPhp = typeof useIndexPhpOrObserver === 'boolean' ? useIndexPhpOrObserver : false;
-      this.resolvedCredentials = {
+      this.defaults = {
         baseUrl: normalizeBaseUrl(baseUrlOrFactory),
         apiKey: apiKeyOrObserver as string,
         useIndexPhp,
@@ -139,33 +139,20 @@ export class MantisClient {
   // Private helpers
   // ---------------------------------------------------------------------------
 
+  /** Credentials of the current call: the caller's key from the request context (HTTP), else the default key. */
   private async getCredentials(): Promise<ResolvedCredentials> {
-    const contextApiKey = requestContext.getStore()?.apiKey;
-
-    if (this.resolvedCredentials) {
-      return {
-        ...this.resolvedCredentials,
-        apiKey: contextApiKey || this.resolvedCredentials.apiKey,
-      };
-    }
-
-    if (!this.baseConfig) {
+    if (!this.defaults) {
       const { baseUrl, apiKey, useIndexPhp = false } = await this.credentialFactory!();
-      this.baseConfig = { baseUrl: normalizeBaseUrl(baseUrl), defaultApiKey: apiKey, useIndexPhp };
+      this.defaults = { baseUrl: normalizeBaseUrl(baseUrl), apiKey, useIndexPhp };
     }
 
-    const apiKey = contextApiKey || this.baseConfig.defaultApiKey;
+    const apiKey = requestContext.getStore()?.apiKey || this.defaults.apiKey;
     if (!apiKey) {
       throw new Error(
         'Missing MantisBT API key. Set MANTIS_API_KEY in the environment or provide it in your HTTP request.'
       );
     }
-
-    return {
-      baseUrl: this.baseConfig.baseUrl,
-      apiKey,
-      useIndexPhp: this.baseConfig.useIndexPhp,
-    };
+    return { ...this.defaults, apiKey };
   }
 
   async getBaseUrl(): Promise<string> {

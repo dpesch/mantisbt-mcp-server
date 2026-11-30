@@ -4,7 +4,6 @@ import { homedir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { normalizeBaseUrl, usesIndexPhpEntryPoint } from './client.js';
-import { requestContext } from './context.js';
 import { parseToolsets, type Toolset } from './toolsets.js';
 
 // ---------------------------------------------------------------------------
@@ -239,7 +238,7 @@ export async function getConfig(): Promise<MantisConfig> {
 
   const missing: string[] = [];
   if (!baseUrl) missing.push('MANTIS_BASE_URL');
-  if (!apiKey && process.env.TRANSPORT !== 'http' && !requestContext.getStore()?.apiKey) {
+  if (!apiKey && process.env.TRANSPORT !== 'http') {
     missing.push('MANTIS_API_KEY');
   }
 

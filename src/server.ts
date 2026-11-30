@@ -15,7 +15,7 @@ export async function createMcpServer(
   transport: 'stdio' | 'http',
   build: BuildInfo,
   startupConfigOverride?: StartupConfig,
-): Promise<{ server: McpServer; startupConfig: StartupConfig; client: MantisClient }> {
+): Promise<{ server: McpServer; client: MantisClient }> {
   // Use startup config (no credentials required) so the server can connect
   // and respond to tools/list even without MANTIS_BASE_URL / MANTIS_API_KEY.
   // Credentials are resolved lazily on the first actual tool invocation.
@@ -84,5 +84,5 @@ export async function createMcpServer(
   registerPrompts(server);
   registerResources(server, client, cache, startupConfig.testEnvironment);
 
-  return { server, startupConfig, client };
+  return { server, client };
 }

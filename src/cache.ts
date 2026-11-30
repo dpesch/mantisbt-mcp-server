@@ -42,11 +42,10 @@ export class MetadataCache {
   }
 
   get cacheDir(): string {
-    const ctx = requestContext.getStore();
-    if (ctx?.apiKey && ctx?.baseUrl && this.rootCacheDir) {
-      return join(this.rootCacheDir, instanceDirName(ctx.baseUrl, ctx.apiKey));
-    }
-    return this.defaultCacheDir;
+    const apiKey = requestContext.getStore()?.apiKey;
+    return apiKey && this.rootCacheDir
+      ? join(this.rootCacheDir, instanceDirName(process.env.MANTIS_BASE_URL, apiKey))
+      : this.defaultCacheDir;
   }
 
   get filePath(): string {
