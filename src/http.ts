@@ -1,6 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { createHash } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingHttpHeaders, type Server, type ServerResponse } from 'node:http';
 
 import { parseMaxBodySize, readBody } from './http-body.js';
@@ -14,6 +14,17 @@ type HttpAuthResult =
 
 function extractBearerToken(authHeader: string | undefined): string | undefined {
   return authHeader?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim() || undefined;
+}
+
+/**
+ * Compares a token in constant time, so the response time does not reveal how
+ * many leading characters were right. Hashing first gives both sides the equal
+ * length that timingSafeEqual requires.
+ */
+function tokenMatches(given: string | undefined, expected: string): boolean {
+  if (given === undefined) return false;
+  const digest = (value: string) => createHash('sha256').update(value).digest();
+  return timingSafeEqual(digest(given), digest(expected));
 }
 
 /**
@@ -41,7 +52,7 @@ function resolveHttpRequestAuth(
   }
 
   // Default ('token') mode: MCP_HTTP_TOKEN is a strict access gate.
-  if (!startupConfig.httpToken || bearerToken !== startupConfig.httpToken) {
+  if (!startupConfig.httpToken || !tokenMatches(bearerToken, startupConfig.httpToken)) {
     return { authorized: false, error: 'Unauthorized' };
   }
   return { authorized: true, apiKey: xApiKey };

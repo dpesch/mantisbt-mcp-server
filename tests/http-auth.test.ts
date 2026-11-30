@@ -4,6 +4,14 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { AddressInfo } from 'node:net';
 import { makeResponse } from './helpers/mock-server.js';
 
+import { timingSafeEqual } from 'node:crypto';
+
+// Pass-through spy, so the tests can see that the gate compares in constant time.
+vi.mock('node:crypto', async (importOriginal) => {
+  const crypto = await importOriginal<typeof import('node:crypto')>();
+  return { ...crypto, timingSafeEqual: vi.fn(crypto.timingSafeEqual) };
+});
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -151,6 +159,22 @@ describe('HTTP per-user authentication (end-to-end tool calls)', () => {
       });
       expect(wrongBearer.status).toBe(401);
       expect(mantisFetch).not.toHaveBeenCalled();
+    });
+
+    it('compares the gate token in constant time, also for tokens of another length', async () => {
+      const mantisFetch = makeMantisFetchMock();
+      vi.stubGlobal('fetch', mantisFetch);
+
+      const { server, port } = await startTestHttpServer();
+      activeServer = server;
+
+      vi.mocked(timingSafeEqual).mockClear();
+      for (const token of ['gate-secre', 'gate-secrets', 'gate-secreT', 'gäte-secret']) {
+        expect((await postMcp(port, CALL_GET_CURRENT_USER, { 'Authorization': `Bearer ${token}` })).status).toBe(401);
+      }
+      expect((await postMcp(port, CALL_GET_CURRENT_USER, { 'Authorization': 'Bearer gate-secret' })).status).toBe(200);
+      expect(timingSafeEqual).toHaveBeenCalledTimes(5);
+      expect(mantisFetch).toHaveBeenCalledTimes(1);
     });
 
     it('keeps answering requests when closing the MCP server fails', async () => {
