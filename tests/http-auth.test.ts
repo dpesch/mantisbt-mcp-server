@@ -1,0 +1,222 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { request as httpRequest, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+interface HttpCallResponse {
+  status: number;
+  body: string;
+}
+
+function postMcp(
+  port: number,
+  payload: unknown,
+  headers: Record<string, string> = {},
+): Promise<HttpCallResponse> {
+  return new Promise((resolve, reject) => {
+    const data = JSON.stringify(payload);
+    const req = httpRequest(
+      {
+        hostname: '127.0.0.1',
+        port,
+        path: '/mcp',
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json, text/event-stream',
+          'Content-Length': Buffer.byteLength(data),
+          ...headers,
+        },
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () => {
+          resolve({
+            status: res.statusCode ?? 0,
+            body: Buffer.concat(chunks).toString('utf8'),
+          });
+        });
+      },
+    );
+    req.on('error', reject);
+    req.write(data);
+    req.end();
+  });
+}
+
+function makeMantisFetchMock() {
+  return vi.fn().mockImplementation(async (url: string) => {
+    const body = url.includes('users/me')
+      ? JSON.stringify({ id: 7, name: 'alice', email: 'alice@example.com' })
+      : JSON.stringify({});
+    return {
+      ok: true,
+      status: 200,
+      statusText: 'OK',
+      text: async () => body,
+      headers: { get: () => null },
+    } as unknown as Response;
+  });
+}
+
+async function startTestHttpServer(): Promise<{ server: Server; port: number }> {
+  vi.resetModules();
+  const { getStartupConfig } = await import('../src/config.js');
+  const { createMcpServer } = await import('../src/server.js');
+  const { createHttpServer } = await import('../src/http.js');
+
+  const startupConfig = await getStartupConfig();
+  const { server: mcpServer } = await createMcpServer(
+    'http',
+    { version: '1.0.0-test', built_at: '2026-01-01T00:00:00Z' },
+    startupConfig,
+  );
+  const httpServer = createHttpServer(mcpServer, startupConfig, '1.0.0-test');
+  await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
+  const { port } = httpServer.address() as AddressInfo;
+  return { server: httpServer, port };
+}
+
+const CALL_GET_CURRENT_USER = {
+  jsonrpc: '2.0',
+  id: 1,
+  method: 'tools/call',
+  params: {
+    name: 'get_current_user',
+    arguments: {},
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe('HTTP per-user authentication (end-to-end tool calls)', () => {
+  let activeServer: Server | undefined;
+
+  beforeEach(() => {
+    vi.stubEnv('TRANSPORT', 'http');
+    vi.stubEnv('MANTIS_BASE_URL', 'https://mantis.example.com');
+    vi.stubEnv('MANTIS_SEARCH_ENABLED', 'false');
+  });
+
+  afterEach(async () => {
+    if (activeServer) {
+      await new Promise<void>((resolve) => activeServer!.close(() => resolve()));
+      activeServer = undefined;
+    }
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+  });
+
+  describe('default "token" mode (MCP_HTTP_TOKEN strict gate)', () => {
+    beforeEach(() => {
+      vi.stubEnv('MCP_HTTP_AUTH_MODE', 'token');
+      vi.stubEnv('MCP_HTTP_TOKEN', 'gate-secret');
+      vi.stubEnv('MANTIS_API_KEY', 'server-default-key');
+    });
+
+    it('rejects requests without matching MCP_HTTP_TOKEN even when X-Mantis-Api-Key is present', async () => {
+      const mantisFetch = makeMantisFetchMock();
+      vi.stubGlobal('fetch', mantisFetch);
+
+      const { server, port } = await startTestHttpServer();
+      activeServer = server;
+
+      const noAuth = await postMcp(port, CALL_GET_CURRENT_USER, {
+        'X-Mantis-Api-Key': 'caller-key',
+      });
+      expect(noAuth.status).toBe(401);
+
+      const bearerOnly = await postMcp(port, CALL_GET_CURRENT_USER, {
+        'Authorization': 'Bearer caller-key',
+      });
+      expect(bearerOnly.status).toBe(401);
+
+      const wrongBearer = await postMcp(port, CALL_GET_CURRENT_USER, {
+        'Authorization': 'Bearer caller-key',
+        'X-Mantis-Api-Key': 'caller-key',
+      });
+      expect(wrongBearer.status).toBe(401);
+      expect(mantisFetch).not.toHaveBeenCalled();
+    });
+
+    it('forwards X-Mantis-Api-Key to MantisBT when MCP_HTTP_TOKEN matches, and falls back otherwise', async () => {
+      const mantisFetch = makeMantisFetchMock();
+      vi.stubGlobal('fetch', mantisFetch);
+
+      const { server, port } = await startTestHttpServer();
+      activeServer = server;
+
+      const callerRes = await postMcp(port, CALL_GET_CURRENT_USER, {
+        'Authorization': 'Bearer gate-secret',
+        'X-Mantis-Api-Key': 'alice-mantis-key',
+      });
+      expect(callerRes.status).toBe(200);
+      expect(mantisFetch).toHaveBeenCalledTimes(1);
+      expect((mantisFetch.mock.calls[0]![1] as RequestInit).headers).toMatchObject({
+        Authorization: 'alice-mantis-key',
+      });
+
+      const defaultRes = await postMcp(port, CALL_GET_CURRENT_USER, {
+        'Authorization': 'Bearer gate-secret',
+      });
+      expect(defaultRes.status).toBe(200);
+      expect(mantisFetch).toHaveBeenCalledTimes(2);
+      expect((mantisFetch.mock.calls[1]![1] as RequestInit).headers).toMatchObject({
+        Authorization: 'server-default-key',
+      });
+    });
+  });
+
+  describe('opt-in "mantis-key" mode (per-user Bearer key)', () => {
+    beforeEach(() => {
+      vi.stubEnv('MCP_HTTP_AUTH_MODE', 'mantis-key');
+      vi.stubEnv('MCP_HTTP_TOKEN', '');
+      vi.stubEnv('MANTIS_API_KEY', 'server-default-key');
+    });
+
+    it('rejects unauthenticated requests with 401 without falling back to MANTIS_API_KEY', async () => {
+      const mantisFetch = makeMantisFetchMock();
+      vi.stubGlobal('fetch', mantisFetch);
+
+      const { server, port } = await startTestHttpServer();
+      activeServer = server;
+
+      const res = await postMcp(port, CALL_GET_CURRENT_USER);
+      expect(res.status).toBe(401);
+      expect(mantisFetch).not.toHaveBeenCalled();
+    });
+
+    it('forwards each caller Bearer key to MantisBT without leaking between requests', async () => {
+      const mantisFetch = makeMantisFetchMock();
+      vi.stubGlobal('fetch', mantisFetch);
+
+      const { server, port } = await startTestHttpServer();
+      activeServer = server;
+
+      const res1 = await postMcp(port, CALL_GET_CURRENT_USER, {
+        'Authorization': 'Bearer user-one-key',
+      });
+      expect(res1.status).toBe(200);
+
+      const res2 = await postMcp(port, CALL_GET_CURRENT_USER, {
+        'Authorization': 'Bearer user-two-key',
+      });
+      expect(res2.status).toBe(200);
+
+      expect(mantisFetch).toHaveBeenCalledTimes(2);
+      expect((mantisFetch.mock.calls[0]![1] as RequestInit).headers).toMatchObject({
+        Authorization: 'user-one-key',
+      });
+      expect((mantisFetch.mock.calls[1]![1] as RequestInit).headers).toMatchObject({
+        Authorization: 'user-two-key',
+      });
+    });
+  });
+});

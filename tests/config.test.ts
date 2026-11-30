@@ -520,3 +520,41 @@ describe('getConfig() – MANTIS_USE_INDEX_PHP', () => {
     expect(config.useIndexPhp).toBe(false);
   });
 });
+
+describe('MCP_HTTP_AUTH_MODE & cacheRootDir', () => {
+  beforeEach(() => {
+    vi.mocked(readFile).mockRejectedValue(new Error('ENOENT'));
+  });
+
+  it('defaults httpAuthMode to "token" and rejects invalid values', async () => {
+    const mod = await import('../src/config.js');
+    expect(mod.parseHttpAuthMode(undefined)).toBe('token');
+    expect(mod.parseHttpAuthMode('')).toBe('token');
+    expect(mod.parseHttpAuthMode('mantis-key')).toBe('mantis-key');
+    expect(() => mod.parseHttpAuthMode('invalid')).toThrow(/MCP_HTTP_AUTH_MODE/);
+  });
+
+  it('allows missing MCP_HTTP_TOKEN in "mantis-key" mode only', async () => {
+    const mod = await import('../src/config.js');
+    expect(() => mod.assertHttpAuthConfigured(undefined, 'token')).toThrow(/MCP_HTTP_TOKEN/);
+    expect(() => mod.assertHttpAuthConfigured(undefined, 'mantis-key')).not.toThrow();
+  });
+
+  it('exposes cacheRootDir on StartupConfig', async () => {
+    vi.stubEnv('MANTIS_CACHE_DIR', '/custom-cache');
+    const config = await (await freshGetStartupConfig())();
+    expect(config.cacheRootDir).toBe('/custom-cache');
+  });
+
+  it('allows missing MANTIS_API_KEY when TRANSPORT=http', async () => {
+    vi.stubEnv('MANTIS_BASE_URL', 'https://mantis.example.com');
+    vi.stubEnv('MANTIS_API_KEY', '');
+    vi.stubEnv('TRANSPORT', 'http');
+
+    const getConfig = await freshGetConfig();
+    const config = await getConfig();
+
+    expect(config.baseUrl).toBe('https://mantis.example.com');
+    expect(config.apiKey).toBe('');
+  });
+});
