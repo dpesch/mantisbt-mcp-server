@@ -14,6 +14,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - `update_issue` can move an issue to another project with the new optional `move_to_project` parameter (`{ id }` or `{ name }`), using the `POST /issues/{id}/move` endpoint of MantisBT 2.29 (#8830). The move runs before all other steps, so `fields` can set a category or version of the target project in the same call; if the move fails, nothing else is changed, and a field failure after a successful move is reported as `fields_error`. On older MantisBT versions the tool explains that 2.29 is required.
 - New tool `delete_file` (group `files`) deletes an attachment of an issue, using the `DELETE /issues/{id}/files/{file_id}` endpoint of MantisBT 2.29 (#8831). It is marked destructive, so MCP clients ask for confirmation and `MANTIS_DISABLE_DESTRUCTIVE=true` hides it; older MantisBT versions get a hint that 2.29 is required.
 - New tools `update_project` and `remove_project_items` (group `projects`) manage project categories and custom field links through the endpoints of MantisBT 2.29 (#8832). `update_project` adds categories (`add_categories`), renames, reassigns or disables them (`update_categories`) and links custom fields (`link_fields`); `remove_project_items` deletes categories (`delete_categories`) and unlinks custom fields (`unlink_fields`) and is marked destructive, so MCP clients ask for confirmation and `MANTIS_DISABLE_DESTRUCTIVE=true` hides it. `project_id: 0` addresses global categories. Each entry is sent on its own; failures after a successful entry are reported inline. Category changes are applied to the metadata cache. Older MantisBT versions get a hint that 2.29 is required.
+- Docker setup under `docker/`: a multi-stage `Dockerfile` and a `docker-compose.yml` that runs the server in HTTP mode, bound to `127.0.0.1` by default, with a persistent cache volume and a health check; `docker/.env.example` lists the settings. Thanks to [@anshulthakur](https://github.com/anshulthakur) for the contribution.
 
 ### Changed
 
@@ -21,6 +22,10 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - `create_issue` and `update_issue` reject a summary with line breaks or more than 128 characters before sending it (#8736). MantisBT 2.29 refuses both; checking locally saves the round trip and gives the same result on older servers, which did not reject them cleanly.
 - When MantisBT 2.29 rejects a status change because the workflow (`status_enum_workflow`) does not allow it, `update_issue` adds the statuses that are allowed next to the error (#8736). The tool descriptions also mention that custom field values longer than the field's maximum are rejected.
 - On MantisBT 2.29 and newer, `get_project`, `get_project_versions` and the project resource read obsolete and inherited versions straight from `GET /projects/{id}/versions` (#8734). MantisBT 2.29 honours `obsolete` and `inherit` there, so the extra `GET /projects` request of the #8614 workaround, which loads every accessible project, is no longer needed. Older versions keep the workaround; it also runs until the first response has reported the server version.
+
+### Fixed
+
+- An empty or whitespace-only `MANTIS_USE_INDEX_PHP` (as Docker Compose passes for an unset `${MANTIS_USE_INDEX_PHP:-}`) is treated as unset, so `/api/rest/index.php` in `MANTIS_BASE_URL` is detected automatically again instead of being overridden by an implicit `false`. Likewise, `.env.local` now fills environment variables that are set but blank. Thanks to [@anshulthakur](https://github.com/anshulthakur).
 
 ---
 
