@@ -4,82 +4,82 @@ Tool-oriented recipes for the MantisBT MCP server — each recipe shows exactly 
 
 ---
 
-- [Connection setup](#connection-setup)
-  - [Connect to an installation without URL rewriting](#connect-to-an-installation-without-url-rewriting)
-  - [Offer only some tool groups](#offer-only-some-tool-groups)
-- [Discovering your instance](#discovering-your-instance)
-  - [Get all projects](#get-all-projects)
-  - [Valid select fields and enum values](#valid-select-fields-and-enum-values)
-- [Issues](#issues)
-  - [Fetch a single issue](#fetch-a-single-issue)
-  - [Fetch multiple issues in one call](#fetch-multiple-issues-in-one-call)
-  - [List issues (paginated)](#list-issues-paginated)
-  - [Reduce response size with `select`](#reduce-response-size-with-select)
-  - [Filter by status](#filter-by-status)
-  - [Filter by assignee or reporter](#filter-by-assignee-or-reporter)
-  - [Apply a saved filter](#apply-a-saved-filter)
-  - [Count issues per status, handler, priority or category](#count-issues-per-status-handler-priority-or-category)
-  - [Create an issue](#create-an-issue)
-  - [Close an issue (status + resolution)](#close-an-issue-status--resolution)
-  - [Resolve an issue with a reason note (single call)](#resolve-an-issue-with-a-reason-note-single-call)
-  - [Set custom fields](#set-custom-fields)
-  - [Reassign an issue](#reassign-an-issue)
-  - [Set fix version](#set-fix-version)
-- [Notes](#notes)
-  - [Get notes for an issue](#get-notes-for-an-issue)
-  - [Add a public note](#add-a-public-note)
-  - [Add a private note](#add-a-private-note)
-  - [Delete a note](#delete-a-note)
-  - [Edit a note](#edit-a-note)
-- [File Attachments](#file-attachments)
-  - [Upload a local file](#upload-a-local-file)
-  - [Upload file content (base64)](#upload-file-content-base64)
-  - [List attachments](#list-attachments)
-- [Relationships](#relationships)
-  - [Mark as duplicate](#mark-as-duplicate)
-  - [Link as related](#link-as-related)
-  - [Set a blocking relationship](#set-a-blocking-relationship)
-  - [Remove a relationship](#remove-a-relationship)
-- [Tags](#tags)
-  - [Attach tags by name](#attach-tags-by-name)
-  - [Detach a tag](#detach-a-tag)
-- [Monitors (Watchers)](#monitors-watchers)
-  - [Change watchers via update_issue](#change-watchers-via-update_issue)
-  - [Add a watcher (deprecated)](#add-a-watcher-deprecated)
-  - [Remove a watcher (deprecated)](#remove-a-watcher-deprecated)
-- [Semantic Search](#semantic-search)
-  - [Build the initial index](#build-the-initial-index)
-  - [Incremental index update](#incremental-index-update)
-  - [Check index status](#check-index-status)
-  - [Search by meaning](#search-by-meaning)
-  - [Search with field enrichment](#search-with-field-enrichment)
-- [Projects & Categories](#projects--categories)
-  - [Get a project with categories, users and versions](#get-a-project-with-categories-users-and-versions)
-  - [List project categories](#list-project-categories)
-  - [Find a project member](#find-a-project-member)
-  - [Create a project version](#create-a-project-version)
-  - [Update a project version](#update-a-project-version)
-  - [Release a version and create the next bugfix placeholder (deprecated)](#release-a-version-and-create-the-next-bugfix-placeholder-deprecated)
-  - [Delete a project version](#delete-a-project-version)
-- [Metadata](#metadata)
-  - [Get a metadata summary](#get-a-metadata-summary)
-  - [Refresh the metadata cache](#refresh-the-metadata-cache)
-  - [Get the full metadata cache](#get-the-full-metadata-cache)
-- [Version & Diagnostics](#version--diagnostics)
-  - [Get versions (MCP server and MantisBT)](#get-versions-mcp-server-and-mantisbt)
-  - [Get the current user](#get-the-current-user)
-- [Resources](#resources)
-  - [Read the current user profile](#read-the-current-user-profile)
-  - [Read all projects](#read-all-projects)
-  - [Read a single project with all details](#read-a-single-project-with-all-details)
-  - [Read issue enum values](#read-issue-enum-values)
-- [Prompts](#prompts)
-  - [Create a bug report](#create-a-bug-report)
-  - [Create a feature request](#create-a-feature-request)
-  - [Summarize an issue](#summarize-an-issue)
-  - [Project status report](#project-status-report)
-- [Destructive Operations](#destructive-operations)
-  - [Delete an issue](#delete-an-issue)
++ [Connection setup](#connection-setup)
+  + [Connect to an installation without URL rewriting](#connect-to-an-installation-without-url-rewriting)
+  + [Offer only some tool groups](#offer-only-some-tool-groups)
++ [Discovering your instance](#discovering-your-instance)
+  + [Get all projects](#get-all-projects)
+  + [Valid select fields and enum values](#valid-select-fields-and-enum-values)
++ [Issues](#issues)
+  + [Fetch a single issue](#fetch-a-single-issue)
+  + [Fetch multiple issues in one call](#fetch-multiple-issues-in-one-call)
+  + [List issues (paginated)](#list-issues-paginated)
+  + [Reduce response size with `select`](#reduce-response-size-with-select)
+  + [Filter by status](#filter-by-status)
+  + [Filter by assignee or reporter](#filter-by-assignee-or-reporter)
+  + [Apply a saved filter](#apply-a-saved-filter)
+  + [Count issues per status, handler, priority or category](#count-issues-per-status-handler-priority-or-category)
+  + [Create an issue](#create-an-issue)
+  + [Close an issue (status + resolution)](#close-an-issue-status--resolution)
+  + [Resolve an issue with a reason note (single call)](#resolve-an-issue-with-a-reason-note-single-call)
+  + [Set custom fields](#set-custom-fields)
+  + [Reassign an issue](#reassign-an-issue)
+  + [Set fix version](#set-fix-version)
++ [Notes](#notes)
+  + [Get notes for an issue](#get-notes-for-an-issue)
+  + [Add a public note](#add-a-public-note)
+  + [Add a private note](#add-a-private-note)
+  + [Delete a note](#delete-a-note)
+  + [Edit a note](#edit-a-note)
++ [File Attachments](#file-attachments)
+  + [Upload a local file](#upload-a-local-file)
+  + [Upload file content (base64)](#upload-file-content-base64)
+  + [List attachments](#list-attachments)
++ [Relationships](#relationships)
+  + [Mark as duplicate](#mark-as-duplicate)
+  + [Link as related](#link-as-related)
+  + [Set a blocking relationship](#set-a-blocking-relationship)
+  + [Remove a relationship](#remove-a-relationship)
++ [Tags](#tags)
+  + [Attach tags by name](#attach-tags-by-name)
+  + [Detach a tag](#detach-a-tag)
++ [Monitors (Watchers)](#monitors-watchers)
+  + [Change watchers via update_issue](#change-watchers-via-update_issue)
+  + [Add a watcher (deprecated)](#add-a-watcher-deprecated)
+  + [Remove a watcher (deprecated)](#remove-a-watcher-deprecated)
++ [Semantic Search](#semantic-search)
+  + [Build the initial index](#build-the-initial-index)
+  + [Incremental index update](#incremental-index-update)
+  + [Check index status](#check-index-status)
+  + [Search by meaning](#search-by-meaning)
+  + [Search with field enrichment](#search-with-field-enrichment)
++ [Projects & Categories](#projects--categories)
+  + [Get a project with categories, users and versions](#get-a-project-with-categories-users-and-versions)
+  + [List project categories](#list-project-categories)
+  + [Find a project member](#find-a-project-member)
+  + [Create a project version](#create-a-project-version)
+  + [Update a project version](#update-a-project-version)
+  + [Release a version and create the next bugfix placeholder (deprecated)](#release-a-version-and-create-the-next-bugfix-placeholder-deprecated)
+  + [Delete a project version](#delete-a-project-version)
++ [Metadata](#metadata)
+  + [Get a metadata summary](#get-a-metadata-summary)
+  + [Refresh the metadata cache](#refresh-the-metadata-cache)
+  + [Get the full metadata cache](#get-the-full-metadata-cache)
++ [Version & Diagnostics](#version--diagnostics)
+  + [Get versions (MCP server and MantisBT)](#get-versions-mcp-server-and-mantisbt)
+  + [Get the current user](#get-the-current-user)
++ [Resources](#resources)
+  + [Read the current user profile](#read-the-current-user-profile)
+  + [Read all projects](#read-all-projects)
+  + [Read a single project with all details](#read-a-single-project-with-all-details)
+  + [Read issue enum values](#read-issue-enum-values)
++ [Prompts](#prompts)
+  + [Create a bug report](#create-a-bug-report)
+  + [Create a feature request](#create-a-feature-request)
+  + [Summarize an issue](#summarize-an-issue)
+  + [Project status report](#project-status-report)
++ [Destructive Operations](#destructive-operations)
+  + [Delete an issue](#delete-an-issue)
 
 ---
 
@@ -187,7 +187,7 @@ Returns the valid `select` field names and the enum values (severity, status, pr
 **Tool:** `get_issue_schema`
 
 **Parameters:**
-- `project_id` — _(optional)_ restrict the field discovery sample to a specific project
++ `project_id` — _(optional)_ restrict the field discovery sample to a specific project
 
 **Request:**
 
@@ -257,8 +257,8 @@ Retrieves a single issue by its numeric ID including notes, attachments, tags, a
 **Tool:** `get_issue`
 
 **Parameters:**
-- `id` — numeric issue ID
-- `select` — _(optional)_ comma-separated field list (server-side projection); significantly reduces response size for large issues, e.g. `"id,summary,status,notes"`
++ `id` — numeric issue ID
++ `select` — _(optional)_ comma-separated field list (server-side projection); significantly reduces response size for large issues, e.g. `"id,summary,status,notes"`
 
 **Request:**
 
@@ -311,8 +311,8 @@ Fetches up to 50 issues in a single MCP call. Requests run in parallel (max 5 co
 **Tool:** `get_issue`
 
 **Parameters:**
-- `ids` — array of numeric issue IDs (1–50)
-- `select` — _(optional)_ comma-separated field list
++ `ids` — array of numeric issue IDs (1–50)
++ `select` — _(optional)_ comma-separated field list
 
 **Request:**
 
@@ -360,9 +360,9 @@ Returns a paginated list of issues, optionally scoped to a project.
 **Tool:** `list_issues`
 
 **Parameters:**
-- `project_id` — _(optional)_ numeric project ID
-- `page` — _(optional)_ page number, default 1
-- `page_size` — _(optional)_ issues per page, default 50
++ `project_id` — _(optional)_ numeric project ID
++ `page` — _(optional)_ page number, default 1
++ `page_size` — _(optional)_ issues per page, default 50
 
 **Request:**
 
@@ -407,8 +407,8 @@ Pass a comma-separated list of field names to receive only the fields you need. 
 **Tool:** `list_issues`
 
 **Parameters:**
-- `project_id` — _(optional)_ numeric project ID
-- `select` — comma-separated field names
++ `project_id` — _(optional)_ numeric project ID
++ `select` — comma-separated field names
 
 **Request:**
 
@@ -449,8 +449,8 @@ Returns only issues with a specific status. The filter is applied client-side �
 **Tool:** `list_issues`
 
 **Parameters:**
-- `project_id` — _(optional)_ numeric project ID
-- `status` — status name string (e.g. `"new"`, `"assigned"`, `"resolved"`)
++ `project_id` — _(optional)_ numeric project ID
++ `status` — status name string (e.g. `"new"`, `"assigned"`, `"resolved"`)
 
 **Request:**
 
@@ -490,9 +490,9 @@ Returns issues filtered by the assigned user or reporter. Both filters are appli
 **Tool:** `list_issues`
 
 **Parameters:**
-- `project_id` — _(optional)_ numeric project ID
-- `assigned_to` — _(optional)_ numeric user ID of the assignee
-- `reporter_id` — _(optional)_ numeric user ID of the reporter
++ `project_id` — _(optional)_ numeric project ID
++ `assigned_to` — _(optional)_ numeric user ID of the assignee
++ `reporter_id` — _(optional)_ numeric user ID of the reporter
 
 **Request:**
 
@@ -549,7 +549,7 @@ Use a pre-saved MantisBT filter by its ID. This is the recommended approach for 
 **Tool:** `list_issues`
 
 **Parameters:**
-- `filter_id` — numeric filter ID from step 1
++ `filter_id` — numeric filter ID from step 1
 
 **Request:**
 
@@ -584,9 +584,9 @@ Returns the number of matching issues grouped by a single field instead of listi
 **Tool:** `list_issues`
 
 **Parameters:**
-- `project_id` — _(optional)_ numeric project ID
-- `group_by` — `"status"`, `"handler"`, `"priority"`, or `"category"`
-- `status`, `assigned_to`, `reporter_id`, date filters — _(optional)_ all filters still apply; `page`, `page_size`, and `select` are ignored
++ `project_id` — _(optional)_ numeric project ID
++ `group_by` — `"status"`, `"handler"`, `"priority"`, or `"category"`
++ `status`, `assigned_to`, `reporter_id`, date filters — _(optional)_ all filters still apply; `page`, `page_size`, and `select` are ignored
 
 **Request:**
 
@@ -649,14 +649,14 @@ Creates a new issue in MantisBT.
 **Tool:** `create_issue`
 
 **Parameters:**
-- `summary` — issue title
-- `project_id` — numeric project ID
-- `category` — category name string
-- `description` — _(optional)_ detailed description
-- `priority` — _(optional)_ priority: canonical English name (`none`, `low`, `normal`, `high`, `urgent`, `immediate`) or localized label. Default: `"normal"`. Use `get_issue_schema()` to see all available values.
-- `severity` — _(optional)_ severity: canonical English name (`feature`, `trivial`, `text`, `tweak`, `minor`, `major`, `crash`, `block`) or localized label. Default: `"minor"`. Use `get_issue_schema()` to see all available values.
-- `handler` — _(optional)_ assignee username (resolved to ID automatically)
-- `handler_id` — _(optional)_ assignee numeric user ID (alternative to `handler`)
++ `summary` — issue title
++ `project_id` — numeric project ID
++ `category` — category name string
++ `description` — _(optional)_ detailed description
++ `priority` — _(optional)_ priority: canonical English name (`none`, `low`, `normal`, `high`, `urgent`, `immediate`) or localized label. Default: `"normal"`. Use `get_issue_schema()` to see all available values.
++ `severity` — _(optional)_ severity: canonical English name (`feature`, `trivial`, `text`, `tweak`, `minor`, `major`, `crash`, `block`) or localized label. Default: `"minor"`. Use `get_issue_schema()` to see all available values.
++ `handler` — _(optional)_ assignee username (resolved to ID automatically)
++ `handler_id` — _(optional)_ assignee numeric user ID (alternative to `handler`)
 
 **Request:**
 
@@ -713,9 +713,9 @@ Resolves and closes an issue. Always set **both** `status` and `resolution` — 
 **Tool:** `update_issue`
 
 **Parameters:**
-- `id` — numeric issue ID
-- `fields.status` — status object with name
-- `fields.resolution` — resolution object with id
++ `id` — numeric issue ID
++ `fields.status` — status object with name
++ `fields.resolution` — resolution object with id
 
 > **Note:** All enum fields (`status`, `priority`, `severity`, `resolution`, `reproducibility`) accept the canonical English name, a localized name, or a numeric `id`. The server resolves names to IDs automatically — IDs are always sent to the API, ensuring language-independence.
 
@@ -755,10 +755,10 @@ Changes the status and appends a note explaining the change — in one `update_i
 **Tool:** `update_issue`
 
 **Parameters:**
-- `id` — numeric issue ID
-- `fields` — fields to change
-- `note` — note text appended after a successful update
-- `note_view_state` — _(optional)_ `"public"` (default) or `"private"`
++ `id` — numeric issue ID
++ `fields` — fields to change
++ `note` — note text appended after a successful update
++ `note_view_state` — _(optional)_ `"public"` (default) or `"private"`
 
 **Request:**
 
@@ -786,7 +786,7 @@ By default `update_issue` and `create_issue` return the whole issue, including d
 **Tool:** `update_issue` (works the same way for `create_issue`)
 
 **Parameters:**
-- `response` — _(optional)_ `"full"` (default) or `"short"`. The default changes to `"short"` in 2.0.0.
++ `response` — _(optional)_ `"full"` (default) or `"short"`. The default changes to `"short"` in 2.0.0.
 
 **Request:**
 
@@ -851,8 +851,8 @@ Changes the handler (assignee) of an existing issue.
 **Tool:** `update_issue`
 
 **Parameters:**
-- `id` — numeric issue ID
-- `fields.handler` — username string (resolved to ID automatically)
++ `id` — numeric issue ID
++ `fields.handler` — username string (resolved to ID automatically)
 
 **Request:**
 
@@ -887,8 +887,8 @@ Sets the `fixed_in_version` field on an issue.
 **Tool:** `update_issue`
 
 **Parameters:**
-- `id` — numeric issue ID
-- `fields.fixed_in_version` — version name string
++ `id` — numeric issue ID
++ `fields.fixed_in_version` — version name string
 
 **Request:**
 
@@ -924,10 +924,10 @@ Moves an issue to another project and sets a category of the target project in t
 **Tool:** `update_issue`
 
 **Parameters:**
-- `id` — numeric issue ID
-- `move_to_project` — target project as `{ "id": <project_id> }` or `{ "name": "<project name>" }`
-- `fields` — _(optional)_ fields to change after the move, e.g. a category or version of the target project
-- `note` — _(optional)_ note added after the move
++ `id` — numeric issue ID
++ `move_to_project` — target project as `{ "id": <project_id> }` or `{ "name": "<project name>" }`
++ `fields` — _(optional)_ fields to change after the move, e.g. a category or version of the target project
++ `note` — _(optional)_ note added after the move
 
 **Request:**
 
@@ -969,8 +969,8 @@ Retrieves only the notes of an issue using server-side field projection. This is
 **Tool:** `get_issue`
 
 **Parameters:**
-- `id` — numeric issue ID
-- `select` — `"id,notes"` (include `id` so `view_url` is always set even when the projection omits it)
++ `id` — numeric issue ID
++ `select` — `"id,notes"` (include `id` so `view_url` is always set even when the projection omits it)
 
 **Request:**
 
@@ -1011,9 +1011,9 @@ Adds a publicly visible note to an issue.
 **Tool:** `add_note`
 
 **Parameters:**
-- `issue_id` — numeric issue ID
-- `text` — note content
-- `view_state` — _(optional)_ `"public"` (default) or `"private"`
++ `issue_id` — numeric issue ID
++ `text` — note content
++ `view_state` — _(optional)_ `"public"` (default) or `"private"`
 
 **Request:**
 
@@ -1046,9 +1046,9 @@ Adds a note visible only to developers and managers.
 **Tool:** `add_note`
 
 **Parameters:**
-- `issue_id` — numeric issue ID
-- `text` — note content
-- `view_state` — `"private"`
++ `issue_id` — numeric issue ID
++ `text` — note content
++ `view_state` — `"private"`
 
 **Request:**
 
@@ -1082,8 +1082,8 @@ Permanently removes a note from an issue.
 **Tool:** `delete_note`
 
 **Parameters:**
-- `issue_id` — numeric issue ID
-- `note_id` — numeric note ID (from `get_issue`)
++ `issue_id` — numeric issue ID
++ `note_id` — numeric note ID (from `get_issue`)
 
 **Request:**
 
@@ -1111,8 +1111,8 @@ Edits the text and/or visibility of an existing note via `update_issue`. The not
 **Tool:** `update_issue`
 
 **Parameters:**
-- `id` — numeric issue ID
-- `fields.notes` — array of note edits: `{ id, text?, view_state? }`; omitting `view_state` keeps the note's current visibility
++ `id` — numeric issue ID
++ `fields.notes` — array of note edits: `{ id, text?, view_state? }`; omitting `view_state` keeps the note's current visibility
 
 **Request:** _(text-only edit)_
 
@@ -1158,8 +1158,8 @@ Attaches a file from the local filesystem to an issue.
 **Tool:** `upload_file`
 
 **Parameters:**
-- `issue_id` — numeric issue ID
-- `file_path` — absolute path to the file
++ `issue_id` — numeric issue ID
++ `file_path` — absolute path to the file
 
 **Request:**
 
@@ -1194,11 +1194,11 @@ Attaches a file by passing its base64-encoded content directly. Use this **only*
 **Tool:** `upload_file`
 
 **Parameters:**
-- `issue_id` — numeric issue ID
-- `content` — base64-encoded file content
-- `filename` — filename including extension (required when using `content`)
-- `content_type` — _(optional)_ MIME type
-- `description` — _(optional)_ attachment description
++ `issue_id` — numeric issue ID
++ `content` — base64-encoded file content
++ `filename` — filename including extension (required when using `content`)
++ `content_type` — _(optional)_ MIME type
++ `description` — _(optional)_ attachment description
 
 **Request:**
 
@@ -1234,8 +1234,8 @@ Returns all file attachments for an issue using server-side field projection. Ea
 **Tool:** `get_issue`
 
 **Parameters:**
-- `id` — numeric issue ID
-- `select` — `"id,attachments"`
++ `id` — numeric issue ID
++ `select` — `"id,attachments"`
 
 **Request:**
 
@@ -1277,8 +1277,8 @@ Permanently deletes one attachment of an issue. Requires MantisBT 2.29 or newer;
 **Tool:** `delete_file`
 
 **Parameters:**
-- `issue_id` — numeric issue ID
-- `file_id` — attachment ID (from `get_issue`, field `attachments`)
++ `issue_id` — numeric issue ID
++ `file_id` — attachment ID (from `get_issue`, field `attachments`)
 
 **Request:**
 
@@ -1306,9 +1306,9 @@ Links issue A as a duplicate of issue B.
 **Tool:** `add_relationship`
 
 **Parameters:**
-- `issue_id` — ID of the duplicate issue (A)
-- `target_id` — ID of the original issue (B)
-- `type_name` — `"duplicate_of"`
++ `issue_id` — ID of the duplicate issue (A)
++ `target_id` — ID of the original issue (B)
++ `type_name` — `"duplicate_of"`
 
 **Request:**
 
@@ -1339,9 +1339,9 @@ Creates a non-directional "related to" link between two issues.
 **Tool:** `add_relationship`
 
 **Parameters:**
-- `issue_id` — numeric issue ID
-- `target_id` — numeric ID of the related issue
-- `type_name` — `"related_to"`
++ `issue_id` — numeric issue ID
++ `target_id` — numeric ID of the related issue
++ `type_name` — `"related_to"`
 
 **Request:**
 
@@ -1372,9 +1372,9 @@ Marks issue A as blocking issue B (B cannot proceed until A is done). The direct
 **Tool:** `add_relationship`
 
 **Parameters:**
-- `issue_id` — ID of the blocking issue (A)
-- `target_id` — ID of the blocked issue (B)
-- `type_name` — `"parent_of"` (A blocks B) or `"child_of"` (A is blocked by B)
++ `issue_id` — ID of the blocking issue (A)
++ `target_id` — ID of the blocked issue (B)
++ `type_name` — `"parent_of"` (A blocks B) or `"child_of"` (A is blocked by B)
 
 **Example — A blocks B:**
 
@@ -1399,10 +1399,10 @@ Marks issue A as blocking issue B (B cannot proceed until A is done). The direct
 ```
 
 Accepted values for `type_name`:
-- `duplicate_of` / `has_duplicate`
-- `related_to` / `related-to`
-- `parent_of` / `parent-of` / `depends_on`
-- `child_of` / `child-of` / `blocks`
++ `duplicate_of` / `has_duplicate`
++ `related_to` / `related-to`
++ `parent_of` / `parent-of` / `depends_on`
++ `child_of` / `child-of` / `blocks`
 
 > **Note:** "A `child_of` B" means A is blocked by B (A depends on B). "A `parent_of` B" means A blocks B. Aliases `depends_on` (→ `parent_of`) and `blocks` (→ `child_of`) are also accepted. Dash variants (e.g. `related-to`, `parent-of`) work as well. Getting the direction wrong inverts the dependency.
 
@@ -1443,8 +1443,8 @@ Read `relationships[].id` from the response.
 **Tool:** `remove_relationship`
 
 **Parameters:**
-- `issue_id` — numeric issue ID
-- `relationship_id` — numeric relationship ID from step 1
++ `issue_id` — numeric issue ID
++ `relationship_id` — numeric relationship ID from step 1
 
 **Request:**
 
@@ -1474,8 +1474,8 @@ Attaches one or more tags to an issue by name. Unknown tag names are automatical
 **Tool:** `attach_tags`
 
 **Parameters:**
-- `issue_id` — numeric issue ID
-- `tags` — array of tag objects; use `{name: "..."}` to reference by name or `{id: N}` to reference by ID
++ `issue_id` — numeric issue ID
++ `tags` — array of tag objects; use `{name: "..."}` to reference by name or `{id: N}` to reference by ID
 
 **Request:**
 
@@ -1533,8 +1533,8 @@ Read `tags[].id` from the response.
 **Tool:** `detach_tag`
 
 **Parameters:**
-- `issue_id` — numeric issue ID
-- `tag_id` — numeric tag ID from step 1
++ `issue_id` — numeric issue ID
++ `tag_id` — numeric tag ID from step 1
 
 **Request:**
 
@@ -1564,10 +1564,10 @@ Adds and/or removes watchers (monitors) of an issue in a single `update_issue` c
 **Tool:** `update_issue`
 
 **Parameters:**
-- `id` — numeric issue ID
-- `add_monitors` — _(optional)_ array of MantisBT login names to add as watchers
-- `remove_monitors` — _(optional)_ array of MantisBT login names to remove from watchers; names not currently watching are silently skipped
-- A user listed in both arrays is rejected.
++ `id` — numeric issue ID
++ `add_monitors` — _(optional)_ array of MantisBT login names to add as watchers
++ `remove_monitors` — _(optional)_ array of MantisBT login names to remove from watchers; names not currently watching are silently skipped
++ A user listed in both arrays is rejected.
 
 **Request:** _(add one watcher)_
 
@@ -1627,8 +1627,8 @@ Subscribes a user to notifications for an issue.
 **Tool:** `add_monitor`
 
 **Parameters:**
-- `issue_id` — numeric issue ID
-- `username` — MantisBT login name
++ `issue_id` — numeric issue ID
++ `username` — MantisBT login name
 
 **Request:**
 
@@ -1661,8 +1661,8 @@ Unsubscribes a user from notifications for an issue.
 **Tool:** `remove_monitor`
 
 **Parameters:**
-- `issue_id` — numeric issue ID
-- `username` — MantisBT login name (case-insensitive)
++ `issue_id` — numeric issue ID
++ `username` — MantisBT login name (case-insensitive)
 
 **Request:**
 
@@ -1700,7 +1700,7 @@ The server also rebuilds the index by itself when it was made with another embed
 **Tool:** `rebuild_search_index`
 
 **Parameters:**
-- `full` — set to `true` to clear the existing index before rebuilding
++ `full` — set to `true` to clear the existing index before rebuilding
 
 **Request:**
 
@@ -1733,8 +1733,8 @@ Only one server process syncs the shared index at a time. If another process (fo
 **Tool:** `rebuild_search_index`
 
 **Parameters:**
-- `project_id` — _(optional)_ limit to a single project
-- `full` — omit or set to `false` for incremental mode
++ `project_id` — _(optional)_ limit to a single project
++ `full` — omit or set to `false` for incremental mode
 
 **Request:**
 
@@ -1802,9 +1802,9 @@ Finds issues semantically similar to a natural language query, combined with key
 **Tool:** `search_issues`
 
 **Parameters:**
-- `query` — natural language search query
-- `top_n` — _(optional)_ number of results to return; default 10
-- `highlight` — _(optional)_ when `true`, adds keyword-matched excerpts to each result; default `false`
++ `query` — natural language search query
++ `top_n` — _(optional)_ number of results to return; default 10
++ `highlight` — _(optional)_ when `true`, adds keyword-matched excerpts to each result; default `false`
 
 **Request:**
 
@@ -1867,10 +1867,10 @@ Enriches search results with specific fields fetched from MantisBT. Without `sel
 **Tool:** `search_issues`
 
 **Parameters:**
-- `query` — natural language search query
-- `top_n` — _(optional)_ number of results
-- `select` — comma-separated field names to fetch for each result
-- `highlight` — _(optional)_ when `true`, adds keyword-matched excerpts to each result; default `false`
++ `query` — natural language search query
++ `top_n` — _(optional)_ number of results
++ `select` — comma-separated field names to fetch for each result
++ `highlight` — _(optional)_ when `true`, adds keyword-matched excerpts to each result; default `false`
 
 **Request:**
 
@@ -1909,9 +1909,9 @@ Shows which part of an issue matched the search query. Each result that has keyw
 **Tool:** `search_issues`
 
 **Parameters:**
-- `query` — natural language search query
-- `top_n` — _(optional)_ number of results; default 10
-- `highlight` — set to `true` to enable highlights
++ `query` — natural language search query
++ `top_n` — _(optional)_ number of results; default 10
++ `highlight` — set to `true` to enable highlights
 
 **Request:**
 
@@ -1965,12 +1965,12 @@ Retrieves a project's master data plus any combination of its categories, users 
 **Tool:** `get_project`
 
 **Parameters:**
-- `project_id` — numeric project ID (use `list_projects` to discover)
-- `include` — _(optional)_ array of `"categories"`, `"users"`, `"versions"` (any combination)
-- `access_level` — _(optional)_ only users at or above this level (10=viewer, 25=reporter, 40=updater, 55=developer, 70=manager, 90=administrator); implies `"users"`
-- `member_query` — _(optional)_ case-insensitive substring; implies `"users"`, returns all matches
-- `obsolete` — _(optional)_ include obsolete versions; implies `"versions"`
-- `inherit` — _(optional)_ include versions inherited from parent projects; implies `"versions"`
++ `project_id` — numeric project ID (use `list_projects` to discover)
++ `include` — _(optional)_ array of `"categories"`, `"users"`, `"versions"` (any combination)
++ `access_level` — _(optional)_ only users at or above this level (10=viewer, 25=reporter, 40=updater, 55=developer, 70=manager, 90=administrator); implies `"users"`
++ `member_query` — _(optional)_ case-insensitive substring; implies `"users"`, returns all matches
++ `obsolete` — _(optional)_ include obsolete versions; implies `"versions"`
++ `inherit` — _(optional)_ include versions inherited from parent projects; implies `"versions"`
 
 **Request:** _(master data + categories + users + versions)_
 
@@ -2042,8 +2042,8 @@ Returns all categories available for a MantisBT project. Use the returned names 
 **Tool:** `get_project`
 
 **Parameters:**
-- `project_id` — numeric project ID
-- `include` — `["categories"]`
++ `project_id` — numeric project ID
++ `include` — `["categories"]`
 
 **Request:**
 
@@ -2083,8 +2083,8 @@ Searches project members by name, real name, or email. The search is case-insens
 **Tool:** `get_project`
 
 **Parameters:**
-- `project_id` — numeric project ID
-- `member_query` — substring to match against `name`, `real_name`, or `email`
++ `project_id` — numeric project ID
++ `member_query` — substring to match against `name`, `real_name`, or `email`
 
 **Request:**
 
@@ -2123,12 +2123,12 @@ Creates a new version in a MantisBT project. Without `timestamp`, MantisBT uses 
 **Tool:** `create_version`
 
 **Parameters:**
-- `project_id` — numeric project ID
-- `name` — version name, e.g. `"2.0.0"`
-- `description` — _(optional)_ version description
-- `released` — _(optional)_ mark the version as released; default `false`
-- `obsolete` — _(optional)_ mark the version as obsolete; default `false`
-- `timestamp` — _(optional)_ version date as ISO 8601 string, e.g. `"2026-09-27"`
++ `project_id` — numeric project ID
++ `name` — version name, e.g. `"2.0.0"`
++ `description` — _(optional)_ version description
++ `released` — _(optional)_ mark the version as released; default `false`
++ `obsolete` — _(optional)_ mark the version as obsolete; default `false`
++ `timestamp` — _(optional)_ version date as ISO 8601 string, e.g. `"2026-09-27"`
 
 **Request:**
 
@@ -2164,14 +2164,14 @@ Updates an existing version of a MantisBT project. Only the fields you pass are 
 **Tool:** `update_version`
 
 **Parameters:**
-- `project_id` — numeric project ID
-- `version_id` — numeric version ID (use `get_project` with `include: ["versions"]` to discover)
-- `name` — _(optional)_ new version name (must be unique within the project)
-- `description` — _(optional)_ new version description
-- `released` — _(optional)_ released flag
-- `obsolete` — _(optional)_ obsolete flag
-- `timestamp` — _(optional)_ version date as ISO 8601 string
-- `next_version` — _(optional, only with `released: true`)_ name of a follow-up version to create as an unreleased placeholder, e.g. `"1.2.1"`; used as-is — no automatic numbering
++ `project_id` — numeric project ID
++ `version_id` — numeric version ID (use `get_project` with `include: ["versions"]` to discover)
++ `name` — _(optional)_ new version name (must be unique within the project)
++ `description` — _(optional)_ new version description
++ `released` — _(optional)_ released flag
++ `obsolete` — _(optional)_ obsolete flag
++ `timestamp` — _(optional)_ version date as ISO 8601 string
++ `next_version` — _(optional, only with `released: true`)_ name of a follow-up version to create as an unreleased placeholder, e.g. `"1.2.1"`; used as-is — no automatic numbering
 
 **Request:** _(mark a version as obsolete)_
 
@@ -2243,10 +2243,10 @@ Marks a version as released (setting its date) and creates a follow-up version p
 **Tool:** `release_version`
 
 **Parameters:**
-- `project_id` — numeric project ID
-- `version_id` — numeric version ID of the version to release
-- `timestamp` — _(optional)_ release date as ISO 8601 string; default: now
-- `next_version` — _(optional)_ name of the follow-up version to create as an unreleased placeholder
++ `project_id` — numeric project ID
++ `version_id` — numeric version ID of the version to release
++ `timestamp` — _(optional)_ release date as ISO 8601 string; default: now
++ `next_version` — _(optional)_ name of the follow-up version to create as an unreleased placeholder
 
 **Request:**
 
@@ -2293,8 +2293,8 @@ Permanently deletes a version from a MantisBT project. This action is irreversib
 **Tool:** `delete_version`
 
 **Parameters:**
-- `project_id` — numeric project ID
-- `version_id` — numeric version ID
++ `project_id` — numeric project ID
++ `version_id` — numeric version ID
 
 **Request:**
 
@@ -2320,10 +2320,10 @@ Creates categories, renames or disables existing ones and links custom fields to
 **Tool:** `update_project`
 
 **Parameters:**
-- `project_id` — numeric project ID (`0` = All Projects)
-- `add_categories` — _(optional)_ `[{ "name": "...", "handler": { "name": "jdoe" }, "enabled": true }]`
-- `update_categories` — _(optional)_ `[{ "id": 31, "name": "...", "handler": null, "enabled": false }]`; `handler: null` removes the default assignee
-- `link_fields` — _(optional)_ `[{ "id": 3, "sequence": 20 }]`; custom field IDs come from `get_issue_schema`
++ `project_id` — numeric project ID (`0` = All Projects)
++ `add_categories` — _(optional)_ `[{ "name": "...", "handler": { "name": "jdoe" }, "enabled": true }]`
++ `update_categories` — _(optional)_ `[{ "id": 31, "name": "...", "handler": null, "enabled": false }]`; `handler: null` removes the default assignee
++ `link_fields` — _(optional)_ `[{ "id": 3, "sequence": 20 }]`; custom field IDs come from `get_issue_schema`
 
 **Request:**
 
@@ -2362,9 +2362,9 @@ Permanently deletes categories and unlinks custom fields from a project. The too
 **Tool:** `remove_project_items`
 
 **Parameters:**
-- `project_id` — numeric project ID (`0` = All Projects)
-- `delete_categories` — _(optional)_ category IDs
-- `unlink_fields` — _(optional)_ custom field IDs
++ `project_id` — numeric project ID (`0` = All Projects)
++ `delete_categories` — _(optional)_ category IDs
++ `unlink_fields` — _(optional)_ custom field IDs
 
 **Request:**
 
@@ -2399,8 +2399,8 @@ Returns a compact overview of all cached metadata: total project and tag counts,
 **Tool:** `get_metadata`
 
 **Parameters:**
-- `detail` — _(optional)_ `"summary"` (default) for counts only; `"full"` for the complete raw cache
-- `refresh` — _(optional)_ `true` to re-fetch all metadata from MantisBT before answering; default `false`
++ `detail` — _(optional)_ `"summary"` (default) for counts only; `"full"` for the complete raw cache
++ `refresh` — _(optional)_ `true` to re-fetch all metadata from MantisBT before answering; default `false`
 
 **Request:** _(summary, from cache)_
 
@@ -2453,7 +2453,7 @@ Forces a fresh fetch of all metadata from MantisBT before returning the summary.
 **Tool:** `get_metadata`
 
 **Parameters:**
-- `refresh` — `true`
++ `refresh` — `true`
 
 **Request:**
 
@@ -2472,7 +2472,7 @@ Returns the complete raw metadata cache as minified JSON. The cache structure is
 **Tool:** `get_metadata`
 
 **Parameters:**
-- `detail` — `"full"`
++ `detail` — `"full"`
 
 **Request:**
 
@@ -2522,7 +2522,7 @@ Returns the version of this mantisbt-mcp-server and of the connected MantisBT in
 **Tool:** `get_version`
 
 **Parameters:**
-- `check_latest` — _(optional)_ compare MantisBT against the latest GitHub release; default `true`
++ `check_latest` — _(optional)_ compare MantisBT against the latest GitHub release; default `true`
 
 **Request:**
 
@@ -2721,16 +2721,16 @@ Collects structured bug data and calls `create_issue`.
 **Prompt:** `create-bug-report`
 
 **Required arguments:**
-- `project_id` — numeric project ID
-- `category` — category name string
-- `summary` — issue title
-- `description` — detailed description of the bug
++ `project_id` — numeric project ID
++ `category` — category name string
++ `summary` — issue title
++ `description` — detailed description of the bug
 
 **Optional arguments:**
-- `steps_to_reproduce` — step-by-step reproduction instructions
-- `expected` — expected behavior
-- `actual` — actual (observed) behavior
-- `environment` — environment details (OS, browser, version, etc.)
++ `steps_to_reproduce` — step-by-step reproduction instructions
++ `expected` — expected behavior
++ `actual` — actual (observed) behavior
++ `environment` — environment details (OS, browser, version, etc.)
 
 **What happens:** The prompt returns a message that instructs the LLM to call `get_issue_schema` (to resolve valid severity/priority values) and then `create_issue` with the provided data.
 
@@ -2758,13 +2758,13 @@ Collects feature details and calls `create_issue`.
 **Prompt:** `create-feature-request`
 
 **Required arguments:**
-- `project_id` — numeric project ID
-- `category` — category name string
-- `summary` — feature title
-- `description` — detailed description of the feature
++ `project_id` — numeric project ID
++ `category` — category name string
++ `summary` — feature title
++ `description` — detailed description of the feature
 
 **Optional arguments:**
-- `use_case` — concrete use case or motivation for the feature
++ `use_case` — concrete use case or motivation for the feature
 
 **What happens:** The prompt returns a message that instructs the LLM to call `create_issue` with severity `feature`.
 
@@ -2789,7 +2789,7 @@ Fetches a single issue and returns a concise summary.
 **Prompt:** `summarize-issue`
 
 **Required arguments:**
-- `issue_id` — numeric issue ID
++ `issue_id` — numeric issue ID
 
 **What happens:** The prompt returns a message that instructs the LLM to call `get_issue` and summarize the result — including status, priority, recent notes, and suggested next steps.
 
@@ -2810,7 +2810,7 @@ Lists all issues for a project and generates a status report grouped by severity
 **Prompt:** `project-status`
 
 **Required arguments:**
-- `project_id` — numeric project ID
++ `project_id` — numeric project ID
 
 **What happens:** The prompt returns a message that instructs the LLM to call `list_issues` for the project and produce a structured report: open issue count, breakdown by severity, and a list of the most critical items.
 
@@ -2835,7 +2835,7 @@ Permanently deletes a MantisBT issue. This action cannot be undone.
 **Tool:** `delete_issue`
 
 **Parameters:**
-- `id` — numeric issue ID
++ `id` — numeric issue ID
 
 **Request:**
 

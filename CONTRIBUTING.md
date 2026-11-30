@@ -4,8 +4,8 @@ Thank you for your interest in contributing to `mantisbt-mcp-server`!
 
 ## Prerequisites
 
-- Node.js ≥ 22
-- A MantisBT instance with a valid API token for integration testing
++ Node.js ≥ 22
++ A MantisBT instance with a valid API token for integration testing
 
 ## Setup
 
@@ -61,17 +61,17 @@ git push origin main --tags
 ## Reporting Issues
 
 Open an issue on [Codeberg](https://codeberg.org/dpesch/mantisbt-mcp-server/issues) or [GitHub](https://github.com/dpesch/mantisbt-mcp-server/issues) — whichever you prefer. Ideas, questions, and general feedback are just as welcome as bug reports. For a bug, please include:
-- A clear description of the problem
-- Steps to reproduce
-- Expected vs. actual behavior
-- Node.js version, OS, and MantisBT version
++ A clear description of the problem
++ Steps to reproduce
++ Expected vs. actual behavior
++ Node.js version, OS, and MantisBT version
 
 ## Code Style
 
-- TypeScript strict mode
-- No external HTTP libraries (use `fetch`)
-- Keep the module structure: `src/tools/` for MCP tool registrations
-- English for code and comments; German is welcome in issues and PRs
++ TypeScript strict mode
++ No external HTTP libraries (use `fetch`)
++ Keep the module structure: `src/tools/` for MCP tool registrations
++ English for code and comments; German is welcome in issues and PRs
 
 ## License
 

@@ -10,11 +10,11 @@ An **MCP server** (Model Context Protocol) integrating the **MantisBT REST API**
 
 ## Tech stack
 
-- **TypeScript**, `@modelcontextprotocol/sdk`, ESM module (`"type": "module"`)
-- Zod for schema validation
-- **stdio** transport by default; **HTTP** (Streamable HTTP) via `TRANSPORT=http`
-- Fetch-based API client — no axios, no heavy dependencies
-- Tools registered in `src/tools/**/*.ts`; cache in `src/cache.ts`; search module in `src/search/`
++ **TypeScript**, `@modelcontextprotocol/sdk`, ESM module (`"type": "module"`)
++ Zod for schema validation
++ **stdio** transport by default; **HTTP** (Streamable HTTP) via `TRANSPORT=http`
++ Fetch-based API client — no axios, no heavy dependencies
++ Tools registered in `src/tools/**/*.ts`; cache in `src/cache.ts`; search module in `src/search/`
 
 ---
 
@@ -36,36 +36,36 @@ npm run init      # First-time setup: checks Node ≥22, installs deps + git hoo
 Follows [Semantic Versioning](https://semver.org/). The **public API** = tool names, parameter names/types/defaults, env vars, and the `~/.claude/mantis.json` config schema.
 
 IMPORTANT: These changes always require a **major** version bump:
-- Tool renamed or removed
-- Required parameter added to an existing tool
-- Parameter default changed
-- Env var renamed or removed (`MANTIS_BASE_URL`, `MANTIS_API_KEY`, `MANTIS_USE_INDEX_PHP`, `MANTIS_CACHE_DIR`, `MANTIS_CACHE_TTL`, `TRANSPORT`, `PORT`, `MCP_HTTP_HOST`, `MCP_HTTP_TOKEN`, `MCP_HTTP_AUTH_MODE`, `MCP_HTTP_MAX_BODY_SIZE`, `MANTIS_UPLOAD_DIR`, `MANTIS_SEARCH_ENABLED`, `MANTIS_SEARCH_THREADS`, `MANTIS_SEARCH_DIR`, `MANTIS_SEARCH_MODEL`, `MANTIS_SEARCH_BACKEND`, `MANTIS_TOOLSETS`, `MANTIS_DISABLE_DESTRUCTIVE`)
-- Tool moved to a different `MANTIS_TOOLSETS` group, or a group renamed or removed
-- Config file key renamed or removed (`base_url`, `api_key`)
++ Tool renamed or removed
++ Required parameter added to an existing tool
++ Parameter default changed
++ Env var renamed or removed (`MANTIS_BASE_URL`, `MANTIS_API_KEY`, `MANTIS_USE_INDEX_PHP`, `MANTIS_CACHE_DIR`, `MANTIS_CACHE_TTL`, `TRANSPORT`, `PORT`, `MCP_HTTP_HOST`, `MCP_HTTP_TOKEN`, `MCP_HTTP_AUTH_MODE`, `MCP_HTTP_MAX_BODY_SIZE`, `MANTIS_UPLOAD_DIR`, `MANTIS_SEARCH_ENABLED`, `MANTIS_SEARCH_THREADS`, `MANTIS_SEARCH_DIR`, `MANTIS_SEARCH_MODEL`, `MANTIS_SEARCH_BACKEND`, `MANTIS_TOOLSETS`, `MANTIS_DISABLE_DESTRUCTIVE`)
++ Tool moved to a different `MANTIS_TOOLSETS` group, or a group renamed or removed
++ Config file key renamed or removed (`base_url`, `api_key`)
 
 Minor = new optional parameter or new tool. Patch = bug fix without behavior change.
 
 **Deprecation:** Mark deprecated in a minor release (README + tool description), remove no earlier than next major.
 
 **Release checklist:**
-- [ ] All changes since last tag documented in `CHANGELOG.md`
-- [ ] `package.json` version bumped
-- [ ] Version type (patch/minor/major) matches the rules above
-- [ ] For major: migration notes in CHANGELOG under `### Breaking Changes`
++ [ ] All changes since last tag documented in `CHANGELOG.md`
++ [ ] `package.json` version bumped
++ [ ] Version type (patch/minor/major) matches the rules above
++ [ ] For major: migration notes in CHANGELOG under `### Breaking Changes`
 
 ---
 
 ## Publishing workflow
 
 IMPORTANT: Three publish channels — always push to all three on release:
-- **origin** — internal Gitolite server (always, even for WIP)
-- **upstream** — Codeberg (public, filtered without `.claude/`)
-- **npm** — `@dpesch/mantisbt-mcp-server` (end users via `npx`)
++ **origin** — internal Gitolite server (always, even for WIP)
++ **upstream** — Codeberg (public, filtered without `.claude/`)
++ **npm** — `@dpesch/mantisbt-mcp-server` (end users via `npx`)
 
 Use guided workflows:
-- `/create-release` — prepare version, CHANGELOG, tag
-- `/push` — push to origin and/or upstream
-- `/publish` — full release: create, push, npm publish
++ `/create-release` — prepare version, CHANGELOG, tag
++ `/push` — push to origin and/or upstream
++ `/publish` — full release: create, push, npm publish
 
 See `.claude/publishing-guide.md` for quick reference.
 
@@ -74,4 +74,4 @@ See `.claude/publishing-guide.md` for quick reference.
 ## SDK documentation via context7
 
 `@modelcontextprotocol/sdk` is actively developed. Always use context7 for up-to-date API docs (tool response format, transport classes, server lifecycle):
-- Resolver: `@modelcontextprotocol/sdk`
++ Resolver: `@modelcontextprotocol/sdk`

@@ -10,9 +10,9 @@ A [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server that i
 
 ## Requirements
 
-- Node.js ≥ 22
-- MantisBT installation with REST API enabled (version 2.23+)
-- MantisBT API token (create under *My Account → API Tokens*)
++ Node.js ≥ 22
++ MantisBT installation with REST API enabled (version 2.23+)
++ MantisBT API token (create under *My Account → API Tokens*)
 
 ## Installation
 
@@ -94,8 +94,8 @@ npm run build
 
 Two env vars reduce the tool surface offered to the model — useful to keep the model's context shorter and to prevent accidental destructive operations:
 
-- **`MANTIS_TOOLSETS`** — include only the listed groups (comma-separated, case-insensitive)
-- **`MANTIS_DISABLE_DESTRUCTIVE=true`** — additionally hide `delete_issue`, `delete_note`, `delete_version`, `remove_relationship`, and `remove_monitor` regardless of the active groups
++ **`MANTIS_TOOLSETS`** — include only the listed groups (comma-separated, case-insensitive)
++ **`MANTIS_DISABLE_DESTRUCTIVE=true`** — additionally hide `delete_issue`, `delete_note`, `delete_version`, `remove_relationship`, and `remove_monitor` regardless of the active groups
 
 Hidden tools are not listed and return "Tool … not found" when called.
 
@@ -223,9 +223,9 @@ Deprecated tools always belong to the same group as their replacement — disabl
 
 Semantic search understands the *meaning* behind a query, not just its keywords. Ask in plain language — the search engine finds conceptually related issues even when the wording doesn't match:
 
-- *"login fails after password reset"* — finds issues about authentication edge cases
-- *"performance problems on the checkout page"* — surfaces related reports regardless of the exact terminology used
-- *"duplicate entries in the invoice list"* — catches issues described as "shown twice", "double records", etc.
++ *"login fails after password reset"* — finds issues about authentication edge cases
++ *"performance problems on the checkout page"* — surfaces related reports regardless of the exact terminology used
++ *"duplicate entries in the invoice list"* — catches issues described as "shown twice", "double records", etc.
 
 The embedding model (~80 MB) runs entirely **offline** — no OpenAI key, no external API. It is downloaded once on first start and cached locally. Issues are indexed incrementally on every server start (only new and updated issues are re-indexed). When several client sessions start a server at the same time, only one of them syncs the shared index. The model is loaded on first use and unloaded again after 10 minutes without embedding, so idle sessions do not hold on to its memory (~0.9 GB per server process). Long descriptions are split into up to 8 chunks so that details further down are found as well; the index then holds about 1.7 vectors per issue (around 115 MB for 7,700 issues), which every server process with search enabled keeps in memory. The ranking also takes exact keyword matches into account, so a query for an identifier, error code or version number finds the issues that contain it — and lists all issues containing such an identifier as a whole before any others, unless it occurs in more than 20 issues.
 
@@ -347,14 +347,14 @@ docker compose -f docker/docker-compose.yml up -d --build
 
 Issue descriptions, notes and attachments are written by whoever can report or comment in your MantisBT — and the model reads them. Treat them as **untrusted input**: a prompt injection hidden in an issue can try to make the model call write tools such as `create_issue`, `update_issue` or `upload_file`.
 
-- **Set `MANTIS_UPLOAD_DIR` — in stdio mode as well.** Without it, `upload_file` reads any local file the server process can read via `file_path`. An injected instruction could get the model to attach, for example, a private SSH key to an issue, where everyone who can read the issue sees it. With `MANTIS_UPLOAD_DIR`, `file_path` is limited to that directory. Over HTTP, `file_path` is already disabled without it; starting with 2.0.0 the same applies to stdio.
-- **Offer only the tools you need.** `MANTIS_TOOLSETS` limits the offered groups — leave out `files` if you never upload, or use only `issues,meta` for read-mostly triage. `MANTIS_DISABLE_DESTRUCTIVE=true` hides every delete and remove tool. Both are especially useful where people outside your team can write issues. See [Limit the offered tools](#limit-the-offered-tools).
-- **Let your client confirm write calls.** Every tool carries MCP annotations (`readOnlyHint`, `destructiveHint`), so clients that support them can ask before a tool changes data.
++ **Set `MANTIS_UPLOAD_DIR` — in stdio mode as well.** Without it, `upload_file` reads any local file the server process can read via `file_path`. An injected instruction could get the model to attach, for example, a private SSH key to an issue, where everyone who can read the issue sees it. With `MANTIS_UPLOAD_DIR`, `file_path` is limited to that directory. Over HTTP, `file_path` is already disabled without it; starting with 2.0.0 the same applies to stdio.
++ **Offer only the tools you need.** `MANTIS_TOOLSETS` limits the offered groups — leave out `files` if you never upload, or use only `issues,meta` for read-mostly triage. `MANTIS_DISABLE_DESTRUCTIVE=true` hides every delete and remove tool. Both are especially useful where people outside your team can write issues. See [Limit the offered tools](#limit-the-offered-tools).
++ **Let your client confirm write calls.** Every tool carries MCP annotations (`readOnlyHint`, `destructiveHint`), so clients that support them can ask before a tool changes data.
 
 ## Documentation
 
-- [**Cookbook**](docs/cookbook.md) — tool-oriented recipes with copy-paste-ready parameter examples for all registered tools
-- [**Usage Examples**](docs/examples.md) — natural language prompt examples for everyday use cases (no tool names required)
++ [**Cookbook**](docs/cookbook.md) — tool-oriented recipes with copy-paste-ready parameter examples for all registered tools
++ [**Usage Examples**](docs/examples.md) — natural language prompt examples for everyday use cases (no tool names required)
 
 ## Development
 
@@ -380,8 +380,8 @@ MIT – see [LICENSE](LICENSE)
 
 I'm always happy to hear from you — bug reports, ideas, questions, and pull requests are all welcome, on either platform:
 
-- **Codeberg:** [issues](https://codeberg.org/dpesch/mantisbt-mcp-server/issues) · [pull requests](https://codeberg.org/dpesch/mantisbt-mcp-server/pulls)
-- **GitHub:** [issues](https://github.com/dpesch/mantisbt-mcp-server/issues) · [pull requests](https://github.com/dpesch/mantisbt-mcp-server/pulls)
++ **Codeberg:** [issues](https://codeberg.org/dpesch/mantisbt-mcp-server/issues) · [pull requests](https://codeberg.org/dpesch/mantisbt-mcp-server/pulls)
++ **GitHub:** [issues](https://github.com/dpesch/mantisbt-mcp-server/issues) · [pull requests](https://github.com/dpesch/mantisbt-mcp-server/pulls)
 
 German is welcome too. Before opening a pull request, please read [CONTRIBUTING.md](CONTRIBUTING.md).
 
