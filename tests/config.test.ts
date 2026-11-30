@@ -507,4 +507,16 @@ describe('getConfig() – MANTIS_USE_INDEX_PHP', () => {
 
     expect(config.useIndexPhp).toBe(true);
   });
+
+  it('allows .env.local to override whitespace-only MANTIS_USE_INDEX_PHP', async () => {
+    vi.stubEnv('MANTIS_BASE_URL', 'https://mantis.example.com/api/rest/index.php');
+    vi.stubEnv('MANTIS_API_KEY', 'key');
+    vi.stubEnv('MANTIS_USE_INDEX_PHP', '   ');
+    vi.mocked(readFile).mockResolvedValueOnce('MANTIS_USE_INDEX_PHP=false\n');
+
+    const getConfig = await freshGetConfig();
+    const config = await getConfig();
+
+    expect(config.useIndexPhp).toBe(false);
+  });
 });
