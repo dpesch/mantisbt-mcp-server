@@ -28,6 +28,12 @@ function tokenMatches(given: string | undefined, expected: string): boolean {
 }
 
 /**
+ * A header that is sent but empty — e.g. an unresolved `${USER_KEY}` — must
+ * not silently fall back to another key, which may have more rights.
+ */
+const EMPTY_X_API_KEY: HttpAuthResult = { authorized: false, error: 'Unauthorized: X-Mantis-Api-Key is empty.' };
+
+/**
  * Who may call /mcp, and with which MantisBT key. `apiKey` is only set for a
  * caller's own key; without it the request runs with MANTIS_API_KEY.
  */
@@ -38,9 +44,10 @@ function resolveHttpRequestAuth(
   const bearerToken = extractBearerToken(headers['authorization']);
   // Node joins repeated custom headers into one string.
   const xApiKeyRaw = headers['x-mantis-api-key'];
-  const xApiKey = typeof xApiKeyRaw === 'string' ? xApiKeyRaw.trim() || undefined : undefined;
+  const xApiKey = typeof xApiKeyRaw === 'string' ? xApiKeyRaw.trim() : undefined;
 
   if (startupConfig.httpAuthMode === 'mantis-key') {
+    if (xApiKey === '') return EMPTY_X_API_KEY;
     const userApiKey = xApiKey ?? bearerToken;
     if (!userApiKey) {
       return {
@@ -55,6 +62,8 @@ function resolveHttpRequestAuth(
   if (!startupConfig.httpToken || !tokenMatches(bearerToken, startupConfig.httpToken)) {
     return { authorized: false, error: 'Unauthorized' };
   }
+  // Checked behind the gate, so only authorized callers see the reason.
+  if (xApiKey === '') return EMPTY_X_API_KEY;
   return { authorized: true, apiKey: xApiKey };
 }
 

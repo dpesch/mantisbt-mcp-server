@@ -161,6 +161,24 @@ describe('HTTP per-user authentication (end-to-end tool calls)', () => {
       expect(mantisFetch).not.toHaveBeenCalled();
     });
 
+    it('rejects an empty X-Mantis-Api-Key instead of falling back to MANTIS_API_KEY', async () => {
+      const mantisFetch = makeMantisFetchMock();
+      vi.stubGlobal('fetch', mantisFetch);
+
+      const { server, port } = await startTestHttpServer();
+      activeServer = server;
+
+      for (const value of ['', '   ']) {
+        const res = await postMcp(port, CALL_GET_CURRENT_USER, {
+          'Authorization': 'Bearer gate-secret',
+          'X-Mantis-Api-Key': value,
+        });
+        expect(res.status).toBe(401);
+        expect(res.body).toMatch(/X-Mantis-Api-Key is empty/);
+      }
+      expect(mantisFetch).not.toHaveBeenCalled();
+    });
+
     it('compares the gate token in constant time, also for tokens of another length', async () => {
       const mantisFetch = makeMantisFetchMock();
       vi.stubGlobal('fetch', mantisFetch);
@@ -261,6 +279,22 @@ describe('HTTP per-user authentication (end-to-end tool calls)', () => {
       expect(mantisFetch).toHaveBeenCalledTimes(4);
       expect([0, 1, 2, 3].map(i => mantisAuth(mantisFetch, i)))
         .toEqual(['user-one-key', 'user-one-key', 'user-two-key', 'user-two-key']);
+    });
+
+    it('rejects an empty X-Mantis-Api-Key instead of using the Bearer key', async () => {
+      const mantisFetch = makeMantisFetchMock();
+      vi.stubGlobal('fetch', mantisFetch);
+
+      const { server, port } = await startTestHttpServer();
+      activeServer = server;
+
+      const res = await postMcp(port, CALL_GET_CURRENT_USER, {
+        'Authorization': 'Bearer user-one-key',
+        'X-Mantis-Api-Key': '',
+      });
+      expect(res.status).toBe(401);
+      expect(res.body).toMatch(/X-Mantis-Api-Key is empty/);
+      expect(mantisFetch).not.toHaveBeenCalled();
     });
 
     it('checks a key once and serves later requests from the cache', async () => {
