@@ -12,6 +12,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 + `upload_file` with a caller's own MantisBT key (HTTP, `MCP_HTTP_AUTH_MODE=mantis-key` or `X-Mantis-Api-Key`): `file_path` is now rejected even when `MANTIS_UPLOAD_DIR` is set (#8871). The upload directory is one for all callers, so one user could attach — and thereby read — files another user or the operator had put there. Such callers send the file via `content` (Base64). Requests on `MANTIS_API_KEY` and stdio are unchanged.
++ Key check in `mantis-key` mode: rejected keys are now cached apart from valid ones (#8875). Before, more than 1,000 rejected keys within five minutes pushed valid keys out of the cache, and their owners had to be checked against MantisBT again.
 
 ---
 

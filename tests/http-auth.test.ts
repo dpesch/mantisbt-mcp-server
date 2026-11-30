@@ -3,6 +3,8 @@ import { request as httpRequest, type Server } from 'node:http';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { AddressInfo } from 'node:net';
 import { makeResponse } from './helpers/mock-server.js';
+import { requestContext } from '../src/context.js';
+import { createApiKeyVerifier } from '../src/http.js';
 
 import { timingSafeEqual } from 'node:crypto';
 
@@ -377,5 +379,61 @@ describe('HTTP per-user authentication (end-to-end tool calls)', () => {
       await expect(client.get('users/me')).rejects.toThrow(/Missing MantisBT API key/);
       expect(mantisFetch).not.toHaveBeenCalled();
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Key check cache (#8875): rejected keys must not push out valid ones
+// ---------------------------------------------------------------------------
+
+describe('createApiKeyVerifier', () => {
+  /** Fake client: only "good-key" is an API token, everything else anonymous. */
+  function fakeClient() {
+    return { getLoginMethod: vi.fn(async () => 'anonymous' as string | null) };
+  }
+
+  function verifierFor(client: ReturnType<typeof fakeClient>) {
+    client.getLoginMethod.mockImplementation(async () =>
+      (requestContext.getStore()?.apiKey === 'good-key' ? 'api-token' : 'anonymous'));
+    return createApiKeyVerifier(client);
+  }
+
+  it('keeps a valid key cached while more than 1,000 rejected keys are checked', async () => {
+    const client = fakeClient();
+    const verify = verifierFor(client);
+
+    expect(await verify('good-key')).toBe(true);
+    for (let i = 0; i < 1_001; i++) expect(await verify(`garbage-${i}`)).toBe(false);
+    client.getLoginMethod.mockClear();
+
+    expect(await verify('good-key')).toBe(true);
+    expect(client.getLoginMethod).not.toHaveBeenCalled();
+  });
+
+  it('does not check a rejected key again within the TTL', async () => {
+    const client = fakeClient();
+    const verify = verifierFor(client);
+
+    expect(await verify('garbage')).toBe(false);
+    expect(await verify('garbage')).toBe(false);
+    expect(client.getLoginMethod).toHaveBeenCalledTimes(1);
+  });
+
+  it('shares one check between parallel requests with the same key', async () => {
+    const client = fakeClient();
+    const verify = verifierFor(client);
+
+    expect(await Promise.all([verify('good-key'), verify('good-key'), verify('good-key')])).toEqual([true, true, true]);
+    expect(client.getLoginMethod).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not cache a failed check', async () => {
+    const client = fakeClient();
+    const verify = verifierFor(client);
+    client.getLoginMethod.mockRejectedValueOnce(new Error('ECONNREFUSED'));
+
+    await expect(verify('good-key')).rejects.toThrow('ECONNREFUSED');
+    expect(await verify('good-key')).toBe(true);
+    expect(client.getLoginMethod).toHaveBeenCalledTimes(2);
   });
 });

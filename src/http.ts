@@ -76,20 +76,31 @@ function resolveHttpRequestAuth(
  * per key hash for a few minutes, so a caller pays the round trip once. A
  * failed round trip (network, timeout) rejects and is not cached.
  */
-function createApiKeyVerifier(
+export function createApiKeyVerifier(
   client: Pick<MantisClient, 'getLoginMethod'>,
 ): (apiKey: string) => Promise<boolean> {
-  // Holds the pending check, so parallel requests with one key share it.
-  const checked = createKeyedTtlCache<Promise<boolean>>();
+  // Valid and rejected keys are cached apart, so a flood of rejected keys
+  // cannot push valid ones out (#8875). Parallel requests with one key share
+  // the pending check.
+  const valid = createKeyedTtlCache<true>();
+  const rejected = createKeyedTtlCache<true>();
+  // Only holds checks that are running; emptied as soon as each settles.
+  const pending = new Map<string, Promise<boolean>>();
   return (apiKey) => {
-    const hit = checked.get(apiKey);
-    if (hit) return hit;
+    if (valid.get(apiKey)) return Promise.resolve(true);
+    if (rejected.get(apiKey)) return Promise.resolve(false);
+    const inFlight = pending.get(apiKey);
+    if (inFlight) return inFlight;
 
-    const valid = requestContext.run({ apiKey }, () => client.getLoginMethod())
-      .then(method => method === 'api-token');
-    checked.set(apiKey, valid);
-    valid.catch(() => checked.delete(apiKey));
-    return valid;
+    const check = requestContext.run({ apiKey }, () => client.getLoginMethod())
+      .then(method => {
+        const ok = method === 'api-token';
+        (ok ? valid : rejected).set(apiKey, true);
+        return ok;
+      })
+      .finally(() => pending.delete(apiKey));
+    pending.set(apiKey, check);
+    return check;
   };
 }
 
