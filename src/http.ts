@@ -7,6 +7,7 @@ import { parseMaxBodySize, readBody } from './http-body.js';
 import type { StartupConfig } from './config.js';
 import type { MantisClient } from './client.js';
 import { requestContext } from './context.js';
+import { createKeyedTtlCache } from './key-cache.js';
 
 type HttpAuthResult =
   | { authorized: true; apiKey?: string }
@@ -67,9 +68,6 @@ function resolveHttpRequestAuth(
   return { authorized: true, apiKey: xApiKey };
 }
 
-const KEY_CHECK_TTL_MS = 5 * 60_000;
-const KEY_CHECK_MAX_ENTRIES = 1_000;
-
 /**
  * Checks per-user MantisBT keys for MCP_HTTP_AUTH_MODE=mantis-key. MantisBT
  * does not reject an unknown token while anonymous login is enabled — it
@@ -81,20 +79,16 @@ const KEY_CHECK_MAX_ENTRIES = 1_000;
 function createApiKeyVerifier(
   client: Pick<MantisClient, 'getLoginMethod'>,
 ): (apiKey: string) => Promise<boolean> {
-  // Insertion-ordered, so the first entry is the oldest.
-  const checked = new Map<string, { valid: Promise<boolean>; expires: number }>();
+  // Holds the pending check, so parallel requests with one key share it.
+  const checked = createKeyedTtlCache<Promise<boolean>>();
   return (apiKey) => {
-    const id = createHash('sha256').update(apiKey).digest('hex');
-    const now = Date.now();
-    const hit = checked.get(id);
-    if (hit && hit.expires > now) return hit.valid;
+    const hit = checked.get(apiKey);
+    if (hit) return hit;
 
-    checked.delete(id);
-    if (checked.size >= KEY_CHECK_MAX_ENTRIES) checked.delete(checked.keys().next().value!);
     const valid = requestContext.run({ apiKey }, () => client.getLoginMethod())
       .then(method => method === 'api-token');
-    checked.set(id, { valid, expires: now + KEY_CHECK_TTL_MS });
-    valid.catch(() => checked.delete(id));
+    checked.set(apiKey, valid);
+    valid.catch(() => checked.delete(apiKey));
     return valid;
   };
 }

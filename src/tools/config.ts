@@ -1,5 +1,4 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { MantisClient } from '../client.js';
 import { MetadataCache } from '../cache.js';
@@ -8,6 +7,7 @@ import { getVersionHint } from '../version-hint.js';
 import type { MantisEnumEntry } from '../types.js';
 import { deprecationNote } from '../deprecation.js';
 import { requestContext } from '../context.js';
+import { createKeyedTtlCache } from '../key-cache.js';
 
 // MantisBT config API: enum values may be a pre-parsed array (2.x) or legacy "id:name,..." string
 type EnumEntry = { id: number; name: string; label?: string };
@@ -83,30 +83,18 @@ export async function fetchIssueEnums(
   return enums;
 }
 
-const ENUM_DATA_CACHE_TTL_MS = 5 * 60 * 1000;
-const ENUM_DATA_CACHE_MAX_ENTRIES = 1_000;
-
-/**
- * One entry per caller key: the labels depend on the language of the account
- * behind the key. Keyed by a hash, so no key is held in plain text; '' is the
- * configured MANTIS_API_KEY. Insertion-ordered, so the first entry is the oldest.
- */
-const enumDataCache = new Map<string, { data: Record<string, MantisEnumEntry[]>; fetchedAt: number }>();
+/** One entry per caller key: the labels depend on the language of the account behind it. */
+const enumDataCache = createKeyedTtlCache<Record<string, MantisEnumEntry[]>>();
 
 export async function fetchIssueEnumsWithCache(
   client: MantisClient,
 ): Promise<Record<string, MantisEnumEntry[]>> {
   const apiKey = requestContext.getStore()?.apiKey;
-  const id = apiKey ? createHash('sha256').update(apiKey).digest('hex') : '';
-  const hit = enumDataCache.get(id);
-  if (hit && (Date.now() - hit.fetchedAt) < ENUM_DATA_CACHE_TTL_MS) {
-    return hit.data;
-  }
+  const hit = enumDataCache.get(apiKey);
+  if (hit) return hit;
 
   const data = await fetchIssueEnums(client);
-  enumDataCache.delete(id);
-  if (enumDataCache.size >= ENUM_DATA_CACHE_MAX_ENTRIES) enumDataCache.delete(enumDataCache.keys().next().value!);
-  enumDataCache.set(id, { data, fetchedAt: Date.now() });
+  enumDataCache.set(apiKey, data);
   return data;
 }
 
