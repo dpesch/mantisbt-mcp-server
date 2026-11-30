@@ -540,6 +540,24 @@ describe('MCP_HTTP_AUTH_MODE & cacheRootDir', () => {
     expect(() => mod.assertHttpAuthConfigured(undefined, 'mantis-key')).not.toThrow();
   });
 
+  it('warns in "mantis-key" mode when MCP_HTTP_TOKEN is still set, since it has no effect there', async () => {
+    const mod = await import('../src/config.js');
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    try {
+      mod.assertHttpAuthConfigured(undefined, 'mantis-key');
+      mod.assertHttpAuthConfigured('   ', 'mantis-key');
+      mod.assertHttpAuthConfigured('s3cret', 'token');
+      expect(stderr).not.toHaveBeenCalled();
+
+      mod.assertHttpAuthConfigured('s3cret', 'mantis-key');
+      expect(stderr).toHaveBeenCalledOnce();
+      expect(String(stderr.mock.calls[0]![0])).toMatch(/MCP_HTTP_TOKEN.*no effect.*mantis-key/s);
+      expect(String(stderr.mock.calls[0]![0])).not.toContain('s3cret');
+    } finally {
+      stderr.mockRestore();
+    }
+  });
+
   it('exposes cacheRootDir on StartupConfig', async () => {
     vi.stubEnv('MANTIS_CACHE_DIR', '/custom-cache');
     const config = await (await freshGetStartupConfig())();

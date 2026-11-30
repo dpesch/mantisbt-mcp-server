@@ -207,13 +207,25 @@ export async function getStartupConfig(): Promise<StartupConfig> {
  * (including writes like create_issue, delete_issue and upload_file) would be
  * reachable unauthenticated by any process that can reach the port. Aborts
  * startup when the token is missing or blank so HTTP mode is never exposed open.
+ * In mantis-key mode, where each caller's key is the gate, it only warns about a
+ * token left over from token mode.
  */
 export function assertHttpAuthConfigured(
   httpToken: string | undefined,
   httpAuthMode: HttpAuthMode = 'token',
 ): void {
-  if (httpAuthMode === 'mantis-key') return;
-  if (httpToken === undefined || httpToken.trim() === '') {
+  const tokenSet = httpToken !== undefined && httpToken.trim() !== '';
+  if (httpAuthMode === 'mantis-key') {
+    if (tokenSet) {
+      process.stderr.write(
+        '[mantisbt-config] Warning: MCP_HTTP_TOKEN is set but has no effect with MCP_HTTP_AUTH_MODE=mantis-key; ' +
+        'clients still sending it as Bearer pass it on to MantisBT as a key. ' +
+        'Remove MCP_HTTP_TOKEN, or use MCP_HTTP_AUTH_MODE=token.\n'
+      );
+    }
+    return;
+  }
+  if (!tokenSet) {
     throw new Error(
       'HTTP transport requires authentication: set MCP_HTTP_TOKEN to a secret value.\n' +
       'Without it, all tools would be exposed unauthenticated. ' +
