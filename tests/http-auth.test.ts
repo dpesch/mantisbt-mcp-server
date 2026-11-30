@@ -257,6 +257,26 @@ describe('HTTP per-user authentication (end-to-end tool calls)', () => {
       expect(mantisFetch).toHaveBeenCalledTimes(1);
     });
 
+    it('answers 502 on a MantisBT server error and checks the key again next time', async () => {
+      let failing = true;
+      const mantisFetch = vi.fn().mockImplementation(async () =>
+        failing
+          ? makeResponse(503, '')
+          : makeResponse(200, JSON.stringify({ id: 7, name: 'alice' }), { 'X-Mantis-LoginMethod': 'api-token' }),
+      );
+      vi.stubGlobal('fetch', mantisFetch);
+
+      const { server, port } = await startTestHttpServer();
+      activeServer = server;
+
+      const first = await postMcp(port, CALL_GET_CURRENT_USER, { 'Authorization': 'Bearer user-one-key' });
+      expect(first.status).toBe(502);
+
+      failing = false;
+      const second = await postMcp(port, CALL_GET_CURRENT_USER, { 'Authorization': 'Bearer user-one-key' });
+      expect(second.status).toBe(200);
+    });
+
     it('answers 502 when MantisBT cannot be reached to check the key', async () => {
       vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('ECONNREFUSED')));
 

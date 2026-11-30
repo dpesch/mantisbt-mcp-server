@@ -287,13 +287,15 @@ export class MantisClient {
   /**
    * How MantisBT authenticated the current credentials, read from the
    * X-Mantis-LoginMethod header of GET users/me ("api-token", "anonymous", …).
-   * Null when MantisBT rejected the request. Needed because MantisBT does not
-   * reject an unknown token while anonymous login is enabled: it serves the
-   * request as the anonymous account instead.
+   * Null when MantisBT rejected the credentials (401/403); any other failure
+   * throws, since it says nothing about the key. Needed because MantisBT does
+   * not reject an unknown token while anonymous login is enabled: it serves
+   * the request as the anonymous account instead.
    */
   async getLoginMethod(): Promise<string | null> {
     const response = await this.request('GET', 'users/me');
-    if (!response.ok) return null;
+    if (response.status === 401 || response.status === 403) return null;
+    if (!response.ok) throw new MantisApiError(response.status, response.statusText);
     return response.headers.get('X-Mantis-LoginMethod');
   }
 }
