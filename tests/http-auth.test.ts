@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { request as httpRequest, type Server } from 'node:http';
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { AddressInfo } from 'node:net';
 import { makeResponse } from './helpers/mock-server.js';
 
@@ -73,7 +74,7 @@ function mantisAuth(mantisFetch: ReturnType<typeof makeMantisFetchMock>, index: 
 
 const BUILD = { version: '1.0.0-test', built_at: '2026-01-01T00:00:00Z' };
 
-async function startTestHttpServer(): Promise<{ server: Server; port: number }> {
+async function startTestHttpServer(): Promise<{ server: Server; port: number; mcpServer: McpServer }> {
   vi.resetModules();
   const { getStartupConfig } = await import('../src/config.js');
   const { createMcpServer } = await import('../src/server.js');
@@ -84,7 +85,7 @@ async function startTestHttpServer(): Promise<{ server: Server; port: number }> 
   const httpServer = createHttpServer(mcpServer, startupConfig, '1.0.0-test', client);
   await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
   const { port } = httpServer.address() as AddressInfo;
-  return { server: httpServer, port };
+  return { server: httpServer, port, mcpServer };
 }
 
 const CALL_GET_CURRENT_USER = {
@@ -117,7 +118,7 @@ describe('HTTP per-user authentication (end-to-end tool calls)', () => {
     }
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
-    vi.clearAllMocks();
+    vi.restoreAllMocks();
   });
 
   describe('default "token" mode (MCP_HTTP_TOKEN strict gate)', () => {
@@ -151,6 +152,26 @@ describe('HTTP per-user authentication (end-to-end tool calls)', () => {
       expect(wrongBearer.status).toBe(401);
       expect(mantisFetch).not.toHaveBeenCalled();
     });
+
+    it('keeps answering requests when closing the MCP server fails', async () => {
+      vi.stubGlobal('fetch', makeMantisFetchMock());
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      const { server, port, mcpServer } = await startTestHttpServer();
+      activeServer = server;
+      // Closes the transport, then fails — e.g. an error in a close handler.
+      const realClose = mcpServer.close.bind(mcpServer);
+      vi.spyOn(mcpServer, 'close').mockImplementationOnce(async () => {
+        await realClose();
+        throw new Error('close failed');
+      });
+
+      const headers = { 'Authorization': 'Bearer gate-secret' };
+      expect((await postMcp(port, CALL_GET_CURRENT_USER, headers)).status).toBe(200);
+      // Before the fix the lock was never released: this request hung forever.
+      expect((await postMcp(port, CALL_GET_CURRENT_USER, headers)).status).toBe(200);
+      expect(consoleError).toHaveBeenCalledWith('[HTTP request error]', expect.stringContaining('close failed'));
+    }, 5_000);
 
     it('forwards X-Mantis-Api-Key to MantisBT when MCP_HTTP_TOKEN matches, and falls back otherwise', async () => {
       const mantisFetch = makeMantisFetchMock();

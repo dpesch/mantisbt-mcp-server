@@ -139,8 +139,11 @@ export function createHttpServer(
       let releaseLock!: () => void;
       requestQueue = new Promise<void>(resolve => { releaseLock = resolve; });
 
-      void prev.then(async () => {
-        await requestContext.run({ apiKey: auth.apiKey }, async () => {
+      // The lock is released at the end of the chain, so nothing that throws
+      // on the way (server.close(), the error response) can keep every later
+      // request waiting or escape as an unhandled rejection.
+      void prev
+        .then(() => requestContext.run({ apiKey: auth.apiKey }, async () => {
           try {
             const transport = new StreamableHTTPServerTransport({
               sessionIdGenerator: undefined,
@@ -153,10 +156,10 @@ export function createHttpServer(
             if (!res.headersSent) sendJson(res, 400, { error: 'Bad Request' });
           } finally {
             await server.close();
-            releaseLock();
           }
-        });
-      });
+        }))
+        .catch((err: unknown) => console.error('[HTTP request error]', err instanceof Error ? err.stack : err))
+        .finally(releaseLock);
     } else if (req.method === 'GET' && req.url === '/health') {
       sendJson(res, 200, { status: 'ok', server: 'mantisbt-mcp-server', version });
     } else {
