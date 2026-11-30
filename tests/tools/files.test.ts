@@ -2,6 +2,7 @@ import path from 'node:path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { MantisClient } from '../../src/client.js';
 import { registerFileTools } from '../../src/tools/files.js';
+import { requestContext } from '../../src/context.js';
 import { MockMcpServer, makeResponse } from '../helpers/mock-server.js';
 
 vi.mock('node:fs/promises', () => ({
@@ -419,6 +420,63 @@ describe('upload_file (HTTP transport)', () => {
     expect(result.isError).toBe(true);
     expect(result.content[0]!.text).toContain('not allowed');
     expect(readFile).not.toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// upload_file – caller's own API key (#8871): the upload directory is shared
+// ---------------------------------------------------------------------------
+
+describe('upload_file (per-user API key)', () => {
+  const uploadDir = path.resolve('/srv/uploads');
+  let httpServer: MockMcpServer;
+
+  beforeEach(() => {
+    httpServer = new MockMcpServer();
+    registerFileTools(httpServer as never, client, uploadDir, 'http');
+  });
+
+  it('blocks file_path inside the upload directory for a caller with its own key', async () => {
+    const result = await requestContext.run({ apiKey: 'user-a' }, () =>
+      httpServer.callTool('upload_file', {
+        issue_id: 42,
+        file_path: path.join(uploadDir, 'someone-elses-report.pdf'),
+      }));
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0]!.text).toContain('per-user API keys');
+    expect(result.content[0]!.text).toContain('content');
+    expect(readFile).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('still accepts Base64 content for a caller with its own key', async () => {
+    vi.mocked(fetch).mockResolvedValue(makeResponse(200, JSON.stringify({ id: 9 })));
+
+    const result = await requestContext.run({ apiKey: 'user-a' }, () =>
+      httpServer.callTool('upload_file', {
+        issue_id: 42,
+        content: Buffer.from('data').toString('base64'),
+        filename: 'export.csv',
+      }));
+
+    expect(result.isError).toBeUndefined();
+    expect(fetch).toHaveBeenCalled();
+  });
+
+  it('keeps file_path for requests on the configured MANTIS_API_KEY', async () => {
+    vi.mocked(readFile).mockResolvedValue(Buffer.from('content') as never);
+    vi.mocked(fetch).mockResolvedValue(makeResponse(200, JSON.stringify({ id: 5 })));
+
+    // src/http.ts runs service-key requests with apiKey unset.
+    const result = await requestContext.run({ apiKey: undefined }, () =>
+      httpServer.callTool('upload_file', {
+        issue_id: 42,
+        file_path: path.join(uploadDir, 'report.pdf'),
+      }));
+
+    expect(result.isError).toBeUndefined();
+    expect(readFile).toHaveBeenCalled();
   });
 });
 

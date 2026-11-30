@@ -8,6 +8,7 @@ import { getVersionHint } from '../version-hint.js';
 import { firstIssue, type IssueEnvelope } from '../issue-envelope.js';
 import { deprecationNote } from '../deprecation.js';
 import { requiresMantis229 } from '../mantis-features.js';
+import { requestContext } from '../context.js';
 
 function errorText(msg: string): string {
   const vh = getVersionHint();
@@ -79,7 +80,7 @@ List all file attachments of a MantisBT issue. Returns an array of attachment ob
       description: `Upload a file as an attachment to a MantisBT issue. Adds the file to the issue without modifying any issue fields or status. Returns the created attachment metadata on success.
 
 Provide exactly one of the two input modes:
-- file_path (preferred): absolute path to a local file — use this whenever the file exists on disk; the server reads and encodes it automatically; filename is derived from the path. Note: file_path reads from the server's filesystem and is disabled over the HTTP transport unless MANTIS_UPLOAD_DIR is configured — HTTP clients should use content instead.
+- file_path (preferred): absolute path to a local file — use this whenever the file exists on disk; the server reads and encodes it automatically; filename is derived from the path. Note: file_path reads from the server's filesystem and is disabled over the HTTP transport unless MANTIS_UPLOAD_DIR is configured, and always for requests with the caller's own MantisBT API key — HTTP clients should use content instead.
 - content: Base64-encoded file content — only use this when the file is not accessible via a path (e.g. in-memory data); filename must be supplied explicitly via the filename parameter
 
 The optional content_type sets the MIME type (e.g. "image/png"); defaults to "application/octet-stream". Use the optional description to annotate the attachment.
@@ -114,6 +115,12 @@ Use this tool to attach files such as logs, screenshots, or patches to an existi
         if (file_path) {
           if (!filePathAllowed) {
             return { content: [{ type: 'text', text: errorText('file_path is disabled over the HTTP transport. Send the file via the "content" parameter (Base64), or set MANTIS_UPLOAD_DIR to permit server-local paths within that directory.') }], isError: true };
+          }
+          // MANTIS_UPLOAD_DIR is one directory for all callers: with their own
+          // key, one user could attach — and so read — files another user or the
+          // operator put there (#8871).
+          if (requestContext.getStore()?.apiKey) {
+            return { content: [{ type: 'text', text: errorText('file_path is disabled for per-user API keys because the upload directory is shared per server instance. Send the file via the "content" parameter (Base64).') }], isError: true };
           }
           let readPath = file_path;
           if (uploadRoot) {

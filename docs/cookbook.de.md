@@ -1234,7 +1234,7 @@ Hängt eine Datei aus dem lokalen Dateisystem an ein Issue an.
 
 > **Hinweis:** Falls die MantisBT-Instanz keine Datei-Metadaten zurückgibt, lautet die Response `{ "success": true }`.
 
-> **Hinweis:** Wenn `MANTIS_UPLOAD_DIR` gesetzt ist, muss `file_path` auf eine Datei innerhalb dieses Verzeichnisses zeigen. Pfade außerhalb des Verzeichnisses, Path-Traversal-Versuche (`../`) und symbolische Links, die nach außen führen, werden mit einem Fehler abgelehnt. Das Setzen wird auch im stdio-Modus empfohlen, damit eine Prompt Injection im Tickettext das Modell nicht dazu bringen kann, beliebige lokale Dateien hochzuladen; ab 2.0.0 setzt `file_path` die Variable voraus. Über den HTTP-Transport ist `file_path` deaktiviert, solange `MANTIS_UPLOAD_DIR` nicht gesetzt ist – die Datei stattdessen per `content` (Base64) senden. Siehe [Sicherheitshinweise](../README.de.md#sicherheitshinweise).
+> **Hinweis:** Wenn `MANTIS_UPLOAD_DIR` gesetzt ist, muss `file_path` auf eine Datei innerhalb dieses Verzeichnisses zeigen. Pfade außerhalb des Verzeichnisses, Path-Traversal-Versuche (`../`) und symbolische Links, die nach außen führen, werden mit einem Fehler abgelehnt. Das Setzen wird auch im stdio-Modus empfohlen, damit eine Prompt Injection im Tickettext das Modell nicht dazu bringen kann, beliebige lokale Dateien hochzuladen; ab 2.0.0 setzt `file_path` die Variable voraus. Über den HTTP-Transport ist `file_path` deaktiviert, solange `MANTIS_UPLOAD_DIR` nicht gesetzt ist, und für Aufrufer mit eigenem MantisBT-Key immer (das Upload-Verzeichnis teilen sich alle Aufrufer) – die Datei stattdessen per `content` (Base64) senden. Siehe [Sicherheitshinweise](../README.de.md#sicherheitshinweise).
 
 ---
 
