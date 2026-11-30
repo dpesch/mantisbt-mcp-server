@@ -8,7 +8,8 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MantisClient } from '../../src/client.js';
 import { MetadataCache } from '../../src/cache.js';
-import { registerConfigTools } from '../../src/tools/config.js';
+import { registerConfigTools, fetchIssueEnumsWithCache, clearIssueEnumCache } from '../../src/tools/config.js';
+import { requestContext } from '../../src/context.js';
 import { MockMcpServer, makeResponse } from '../helpers/mock-server.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -220,5 +221,33 @@ describe('get_issue_enums', () => {
 
     expect(result.isError).toBe(true);
     expect(result.content[0]!.text).toContain('Error:');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// fetchIssueEnumsWithCache – one cache entry per caller key (#8857)
+// ---------------------------------------------------------------------------
+
+describe('fetchIssueEnumsWithCache – per caller key', () => {
+  beforeEach(() => clearIssueEnumCache());
+
+  it('keeps the enums of each caller key apart and reuses them per key', async () => {
+    // The labels depend on the language of the account behind the key.
+    const label = (key: string | undefined) => (key === 'user-a' ? 'Neu' : key === 'user-b' ? 'Nouveau' : 'New');
+    const get = vi.fn(async () => ({
+      configs: [{ option: 'status_enum_string', value: [{ id: 10, name: 'new', label: label(requestContext.getStore()?.apiKey) }] }],
+    }));
+    const client = { get } as unknown as MantisClient;
+    const statusLabel = async (key?: string) => {
+      const run = () => fetchIssueEnumsWithCache(client);
+      const enums = key ? await requestContext.run({ apiKey: key }, run) : await run();
+      return enums.status?.[0]?.label;
+    };
+
+    expect(await statusLabel('user-a')).toBe('Neu');
+    expect(await statusLabel('user-b')).toBe('Nouveau');
+    expect(await statusLabel()).toBe('New');
+    expect(await statusLabel('user-a')).toBe('Neu');
+    expect(get).toHaveBeenCalledTimes(3);
   });
 });
