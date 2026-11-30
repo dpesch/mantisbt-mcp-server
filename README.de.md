@@ -328,6 +328,16 @@ Jede `/mcp`-Anfrage muss `Authorization: Bearer <token>` senden. Im HTTP-Modus i
 
 Healthcheck: `GET http://localhost:3456/health` (immer öffentlich, kein Token erforderlich)
 
+### Docker
+
+Unter `docker/` stehen ein Multi-Stage-`Dockerfile` sowie eine `docker-compose.yml` bereit:
+
+```bash
+cp docker/.env.example docker/.env
+# docker/.env anpassen und MANTIS_BASE_URL, MANTIS_API_KEY sowie MCP_HTTP_TOKEN setzen
+docker compose -f docker/docker-compose.yml up -d --build
+```
+
 ## Sicherheitshinweise
 
 Ticketbeschreibungen, Notizen und Anhänge schreibt, wer in deinem MantisBT melden oder kommentieren darf – und das Modell liest sie. Behandle sie als **nicht vertrauenswürdige Eingaben**: Eine in einem Ticket versteckte Prompt Injection kann versuchen, das Modell zu schreibenden Tools wie `create_issue`, `update_issue` oder `upload_file` zu bewegen.

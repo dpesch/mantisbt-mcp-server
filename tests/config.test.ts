@@ -491,3 +491,20 @@ describe('assertHttpAuthConfigured()', () => {
     expect(() => mod.assertHttpAuthConfigured('s3cret')).not.toThrow();
   });
 });
+
+describe('getConfig() – MANTIS_USE_INDEX_PHP', () => {
+  beforeEach(() => {
+    vi.mocked(readFile).mockRejectedValue(new Error('ENOENT'));
+  });
+
+  it('treats empty MANTIS_USE_INDEX_PHP as unset and preserves auto-detection', async () => {
+    vi.stubEnv('MANTIS_BASE_URL', 'https://mantis.example.com/api/rest/index.php');
+    vi.stubEnv('MANTIS_API_KEY', 'key');
+    vi.stubEnv('MANTIS_USE_INDEX_PHP', '');
+
+    const getConfig = await freshGetConfig();
+    const config = await getConfig();
+
+    expect(config.useIndexPhp).toBe(true);
+  });
+});
