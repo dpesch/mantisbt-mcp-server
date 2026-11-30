@@ -34,8 +34,8 @@ async function runStdio(): Promise<void> {
 async function runHttp(): Promise<void> {
   const startupConfig = await getStartupConfig();
   assertHttpAuthConfigured(startupConfig.httpToken, startupConfig.httpAuthMode);
-  const { server } = await createMcpServer('http', build, startupConfig);
-  const httpServer = createHttpServer(server, startupConfig, version);
+  const { server, client } = await createMcpServer('http', build, startupConfig);
+  const httpServer = createHttpServer(server, startupConfig, version, client);
   const port = startupConfig.httpPort;
 
   httpServer.listen(port, startupConfig.httpHost, () => {

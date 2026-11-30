@@ -1,10 +1,11 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { createHash } from 'node:crypto';
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
 
 import { parseMaxBodySize, readBody } from './http-body.js';
 import type { StartupConfig } from './config.js';
-import { normalizeBaseUrl } from './client.js';
+import { normalizeBaseUrl, type MantisClient } from './client.js';
 import { requestContext } from './context.js';
 
 export type HttpAuthResult =
@@ -50,12 +51,45 @@ export function resolveHttpRequestAuth(
   };
 }
 
+const KEY_CHECK_TTL_MS = 5 * 60_000;
+const KEY_CHECK_MAX_ENTRIES = 1_000;
+
+/**
+ * Checks per-user MantisBT keys for MCP_HTTP_AUTH_MODE=mantis-key. MantisBT
+ * does not reject an unknown token while anonymous login is enabled — it
+ * serves the request as the anonymous account — so a key only counts as valid
+ * when GET users/me reports the login method "api-token". Results are cached
+ * per key hash for a few minutes, so a caller pays the round trip once. A
+ * failed round trip (network, timeout) rejects and is not cached.
+ */
+export function createApiKeyVerifier(
+  client: Pick<MantisClient, 'getLoginMethod'>,
+  ttlMs = KEY_CHECK_TTL_MS,
+): (apiKey: string) => Promise<boolean> {
+  const checked = new Map<string, { valid: Promise<boolean>; expires: number }>();
+  return (apiKey) => {
+    const id = createHash('sha256').update(apiKey).digest('hex');
+    const now = Date.now();
+    const hit = checked.get(id);
+    if (hit && hit.expires > now) return hit.valid;
+
+    if (checked.size >= KEY_CHECK_MAX_ENTRIES) checked.clear();
+    const valid = requestContext.run({ apiKey }, () => client.getLoginMethod())
+      .then(method => method === 'api-token');
+    checked.set(id, { valid, expires: now + ttlMs });
+    valid.catch(() => checked.delete(id));
+    return valid;
+  };
+}
+
 export function createHttpServer(
   server: McpServer,
   startupConfig: StartupConfig,
   version: string,
+  client: Pick<MantisClient, 'getLoginMethod'>,
 ): Server {
   const maxBodySize = parseMaxBodySize(startupConfig.httpMaxBodySize);
+  const verifyApiKey = createApiKeyVerifier(client);
 
   // Serialize stateless requests: each request waits for the previous transport
   // to be fully closed before connecting a new one. Without this, concurrent
@@ -71,6 +105,24 @@ export function createHttpServer(
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: auth.error }));
         return;
+      }
+
+      // Checked before the body is read, so an unknown key costs no buffering
+      // and never reaches the request queue.
+      if (startupConfig.httpAuthMode === 'mantis-key') {
+        let valid: boolean;
+        try {
+          valid = await verifyApiKey(auth.apiKey!);
+        } catch {
+          res.writeHead(502, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Could not verify the MantisBT API key' }));
+          return;
+        }
+        if (!valid) {
+          res.writeHead(401, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Unauthorized: MantisBT did not accept the API key.' }));
+          return;
+        }
       }
 
       const raw = await readBody(req, res, maxBodySize);

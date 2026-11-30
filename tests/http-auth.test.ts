@@ -48,19 +48,31 @@ function postMcp(
   });
 }
 
-function makeMantisFetchMock() {
-  return vi.fn().mockImplementation(async (url: string) => {
+/**
+ * Fake MantisBT. `loginMethod` decides per caller key how MantisBT would
+ * authenticate it (X-Mantis-LoginMethod); null answers 401 like MantisBT with
+ * anonymous login disabled.
+ */
+function makeMantisFetchMock(loginMethod: (apiKey: string) => string | null = () => 'api-token') {
+  return vi.fn().mockImplementation(async (url: string, init: RequestInit) => {
+    const auth = String((init.headers as Record<string, string>).Authorization);
+    const method = loginMethod(auth.replace(/^Bearer /, ''));
     const body = url.includes('users/me')
       ? JSON.stringify({ id: 7, name: 'alice', email: 'alice@example.com' })
       : JSON.stringify({});
     return {
-      ok: true,
-      status: 200,
-      statusText: 'OK',
+      ok: method !== null,
+      status: method !== null ? 200 : 401,
+      statusText: method !== null ? 'OK' : 'Unauthorized',
       text: async () => body,
-      headers: { get: () => null },
+      headers: { get: (name: string) => (name === 'X-Mantis-LoginMethod' ? method : null) },
     } as unknown as Response;
   });
+}
+
+/** Authorization header of the n-th MantisBT call. */
+function mantisAuth(mantisFetch: ReturnType<typeof makeMantisFetchMock>, index: number): unknown {
+  return ((mantisFetch.mock.calls[index]![1] as RequestInit).headers as Record<string, string>).Authorization;
 }
 
 async function startTestHttpServer(): Promise<{ server: Server; port: number }> {
@@ -70,12 +82,12 @@ async function startTestHttpServer(): Promise<{ server: Server; port: number }> 
   const { createHttpServer } = await import('../src/http.js');
 
   const startupConfig = await getStartupConfig();
-  const { server: mcpServer } = await createMcpServer(
+  const { server: mcpServer, client } = await createMcpServer(
     'http',
     { version: '1.0.0-test', built_at: '2026-01-01T00:00:00Z' },
     startupConfig,
   );
-  const httpServer = createHttpServer(mcpServer, startupConfig, '1.0.0-test');
+  const httpServer = createHttpServer(mcpServer, startupConfig, '1.0.0-test', client);
   await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
   const { port } = httpServer.address() as AddressInfo;
   return { server: httpServer, port };
@@ -210,13 +222,71 @@ describe('HTTP per-user authentication (end-to-end tool calls)', () => {
       });
       expect(res2.status).toBe(200);
 
-      expect(mantisFetch).toHaveBeenCalledTimes(2);
-      expect((mantisFetch.mock.calls[0]![1] as RequestInit).headers).toMatchObject({
-        Authorization: 'user-one-key',
-      });
-      expect((mantisFetch.mock.calls[1]![1] as RequestInit).headers).toMatchObject({
-        Authorization: 'user-two-key',
-      });
+      // Per request: key check, then the tool call — each with the caller's key.
+      expect(mantisFetch).toHaveBeenCalledTimes(4);
+      expect([0, 1, 2, 3].map(i => mantisAuth(mantisFetch, i)))
+        .toEqual(['user-one-key', 'user-one-key', 'user-two-key', 'user-two-key']);
+    });
+
+    it('checks a key once and serves later requests from the cache', async () => {
+      const mantisFetch = makeMantisFetchMock();
+      vi.stubGlobal('fetch', mantisFetch);
+
+      const { server, port } = await startTestHttpServer();
+      activeServer = server;
+
+      for (let i = 0; i < 2; i++) {
+        const res = await postMcp(port, CALL_GET_CURRENT_USER, { 'Authorization': 'Bearer user-one-key' });
+        expect(res.status).toBe(200);
+      }
+      // One key check plus two tool calls.
+      expect(mantisFetch).toHaveBeenCalledTimes(3);
+    });
+
+    it('rejects a key that MantisBT only serves as the anonymous account', async () => {
+      const mantisFetch = makeMantisFetchMock(key => (key === 'garbage' ? 'anonymous' : 'api-token'));
+      vi.stubGlobal('fetch', mantisFetch);
+
+      const { server, port } = await startTestHttpServer();
+      activeServer = server;
+
+      const res = await postMcp(port, CALL_GET_CURRENT_USER, { 'Authorization': 'Bearer garbage' });
+      expect(res.status).toBe(401);
+      expect(mantisFetch).toHaveBeenCalledTimes(1); // the key check only, no tool call
+    });
+
+    it('rejects a key that MantisBT refuses', async () => {
+      const mantisFetch = makeMantisFetchMock(() => null);
+      vi.stubGlobal('fetch', mantisFetch);
+
+      const { server, port } = await startTestHttpServer();
+      activeServer = server;
+
+      const res = await postMcp(port, CALL_GET_CURRENT_USER, { 'Authorization': 'Bearer revoked-key' });
+      expect(res.status).toBe(401);
+      expect(mantisFetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('answers 502 when MantisBT cannot be reached to check the key', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('ECONNREFUSED')));
+
+      const { server, port } = await startTestHttpServer();
+      activeServer = server;
+
+      const res = await postMcp(port, CALL_GET_CURRENT_USER, { 'Authorization': 'Bearer user-one-key' });
+      expect(res.status).toBe(502);
+    });
+
+    it('never falls back to MANTIS_API_KEY outside a request context', async () => {
+      const mantisFetch = makeMantisFetchMock();
+      vi.stubGlobal('fetch', mantisFetch);
+
+      vi.resetModules();
+      const { createMcpServer } = await import('../src/server.js');
+      const { client } = await createMcpServer('http', { version: '1.0.0-test', built_at: '2026-01-01T00:00:00Z' });
+
+      await expect(client.get('users/me')).rejects.toThrow(/Missing MantisBT API key/);
+      expect(mantisFetch).not.toHaveBeenCalled();
     });
   });
 });

@@ -15,11 +15,16 @@ export async function createMcpServer(
   transport: 'stdio' | 'http',
   build: BuildInfo,
   startupConfigOverride?: StartupConfig,
-): Promise<{ server: McpServer; startupConfig: StartupConfig }> {
+): Promise<{ server: McpServer; startupConfig: StartupConfig; client: MantisClient }> {
   // Use startup config (no credentials required) so the server can connect
   // and respond to tools/list even without MANTIS_BASE_URL / MANTIS_API_KEY.
   // Credentials are resolved lazily on the first actual tool invocation.
   const startupConfig = startupConfigOverride ?? await getStartupConfig();
+
+  // In mantis-key mode every MantisBT call must run with the caller's key from
+  // the request context. Withholding MANTIS_API_KEY makes a call outside that
+  // context fail instead of silently running as the service account.
+  const perUserKeysOnly = transport === 'http' && startupConfig.httpAuthMode === 'mantis-key';
 
   const versionHint = new VersionHintService();
   setGlobalVersionHint(versionHint);
@@ -28,7 +33,7 @@ export async function createMcpServer(
       const config = await getConfig();
       return {
         baseUrl: config.baseUrl,
-        apiKey: config.apiKey,
+        apiKey: perUserKeysOnly ? '' : config.apiKey,
         useIndexPhp: config.useIndexPhp,
       };
     },
@@ -79,5 +84,5 @@ export async function createMcpServer(
   registerPrompts(server);
   registerResources(server, client, cache, startupConfig.testEnvironment);
 
-  return { server, startupConfig };
+  return { server, startupConfig, client };
 }
