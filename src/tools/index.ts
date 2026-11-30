@@ -30,7 +30,7 @@ export interface ToolDeps {
   /** MANTIS_DISABLE_DESTRUCTIVE: also blocks destructive parameters of non-destructive tools. */
   disableDestructive?: boolean;
   /** Index status from the search module, if it runs (see get_metadata). */
-  searchIndexStatus?: () => Promise<SearchIndexStatus>;
+  searchIndexStatus?: () => Promise<SearchIndexStatus | undefined>;
 }
 
 /**

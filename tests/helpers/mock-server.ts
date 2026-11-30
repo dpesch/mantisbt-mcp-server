@@ -137,6 +137,11 @@ export class MockMcpServer {
     return handler(args);
   }
 
+  /** Names of all registered tools, in registration order. */
+  toolNames(): string[] {
+    return [...this.handlers.keys()];
+  }
+
   toolDescription(name: string): string | undefined {
     return this.descriptions.get(name);
   }

@@ -13,7 +13,7 @@ let store: VectorStore;
 
 vi.mock('../../src/search/store.js', () => ({ createVectorStore: () => store }));
 vi.mock('../../src/search/embedder.js', () => ({ Embedder: class {} }));
-vi.mock('../../src/search/tools.js', () => ({ registerSearchTools: vi.fn(), getSearchIndexStatus: vi.fn() }));
+vi.mock('../../src/search/tools.js', () => ({ registerSearchTools: vi.fn(), sharedSearchIndexStatus: vi.fn() }));
 vi.mock('../../src/search/sync.js', () => ({
   SearchSyncService: class { sync = vi.fn(async () => {}); },
   SyncLockedError: class extends Error {},

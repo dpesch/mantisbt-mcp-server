@@ -13,9 +13,16 @@ import { dateFilterSchema, matchesDateFilter, hasDateFilter, type DateFilter } f
 import { extractTerms, highlightText, extractSnippet, hasTermMatch } from './highlight.js';
 import { requestContext } from '../context.js';
 
-/** The index is built with MANTIS_API_KEY; a caller's own key must not read it. */
+/**
+ * The index is built with MANTIS_API_KEY and shared per server instance; a
+ * caller's own key must neither search it nor see its status.
+ */
+function sharedSearchAllowed(): boolean {
+  return !requestContext.getStore()?.apiKey;
+}
+
 function assertSharedSearchAllowed(): void {
-  if (requestContext.getStore()?.apiKey) {
+  if (!sharedSearchAllowed()) {
     throw new Error(
       'Semantic search is disabled for per-user API keys because the search index is shared per server instance.'
     );
@@ -59,6 +66,14 @@ export async function getSearchIndexStatus(store: VectorStore): Promise<SearchIn
   const percent = total !== null ? (total > 0 ? Math.round((indexed / total) * 100) : 0) : null;
   const summary = total !== null ? `${indexed}/${total} (${percent} %)` : `${indexed}/? (total unknown)`;
   return { summary, indexed, total, percent, last_synced_at: lastSyncedAt };
+}
+
+/**
+ * Status provider for get_metadata: the index status, or undefined for a
+ * caller's own key (see sharedSearchAllowed).
+ */
+export function sharedSearchIndexStatus(store: VectorStore): () => Promise<SearchIndexStatus | undefined> {
+  return async () => (sharedSearchAllowed() ? getSearchIndexStatus(store) : undefined);
 }
 
 /** API answers that mean the issue is not (or no longer) visible to this account. */
@@ -242,6 +257,7 @@ export function registerSearchTools(
     },
     async () => {
       try {
+        assertSharedSearchAllowed();
         return {
           content: [{ type: 'text', text: JSON.stringify(await getSearchIndexStatus(store), null, 2) }],
         };

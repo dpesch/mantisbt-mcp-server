@@ -3,7 +3,7 @@ import type { MantisClient } from '../client.js';
 import type { SearchConfig } from '../config.js';
 import { createVectorStore } from './store.js';
 import { Embedder } from './embedder.js';
-import { registerSearchTools, getSearchIndexStatus } from './tools.js';
+import { registerSearchTools, sharedSearchIndexStatus } from './tools.js';
 import type { SearchIndexStatus } from '../types.js';
 import { SearchSyncService, SyncLockedError } from './sync.js';
 
@@ -15,7 +15,7 @@ export async function initializeSearchModule(
   server: McpServer,
   client: MantisClient,
   config: SearchConfig,
-): Promise<() => Promise<SearchIndexStatus>> {
+): Promise<() => Promise<SearchIndexStatus | undefined>> {
   const store = createVectorStore(config.backend, config.dir);
   const embedder = new Embedder(config.modelName, config.numThreads);
 
@@ -44,5 +44,5 @@ export async function initializeSearchModule(
     );
   });
 
-  return () => getSearchIndexStatus(store);
+  return sharedSearchIndexStatus(store);
 }

@@ -201,7 +201,7 @@ export function registerMetadataTools(
   server: McpServer,
   client: MantisClient,
   cache: MetadataCache,
-  searchIndexStatus?: () => Promise<SearchIndexStatus>,
+  searchIndexStatus?: () => Promise<SearchIndexStatus | undefined>,
 ): void {
 
   /** Metadata from the cache, synced when missing, expired or when refresh is set. */

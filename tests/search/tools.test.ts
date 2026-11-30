@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { MantisClient } from '../../src/client.js';
-import { registerSearchTools, getSearchIndexStatus } from '../../src/search/tools.js';
+import { registerSearchTools, getSearchIndexStatus, sharedSearchIndexStatus } from '../../src/search/tools.js';
 import { MockMcpServer, makeResponse } from '../helpers/mock-server.js';
 import { makeMockStore, makeMockEmbedder } from '../helpers/search-mocks.js';
 import type { Embedder } from '../../src/search/embedder.js';
@@ -720,21 +720,26 @@ describe('get_search_index_status – deprecation', () => {
 });
 
 describe('shared search index isolation', () => {
-  it('rejects search_issues and rebuild_search_index for per-user API keys', async () => {
-    vi.stubEnv('MANTIS_API_KEY', 'server-key');
+  it('rejects every search tool for per-user API keys', async () => {
+    registerSearchTools(mockServer as never, client, makeMockStore({ itemCount: 5 }), embedder);
+    const args: Record<string, Record<string, unknown>> = { search_issues: { query: 'test' } };
+
+    // Covers tools added later, too: each one needs the guard.
+    expect(mockServer.toolNames().length).toBeGreaterThanOrEqual(3);
+    for (const name of mockServer.toolNames()) {
+      const res = await requestContext.run({ apiKey: 'other-user-key' }, () =>
+        mockServer.callTool(name, args[name] ?? {}),
+      );
+      expect(res.isError, name).toBe(true);
+      expect(res.content[0]!.text, name).toMatch(/shared per server instance/);
+    }
+  });
+
+  it('gives get_metadata no index status for per-user API keys', async () => {
     const store = makeMockStore({ itemCount: 5 });
-    registerSearchTools(mockServer as never, client, store, embedder);
+    const status = sharedSearchIndexStatus(store);
 
-    const searchRes = await requestContext.run({ apiKey: 'other-user-key' }, () =>
-      mockServer.callTool('search_issues', { query: 'test' }),
-    );
-    expect(searchRes.isError).toBe(true);
-    expect(searchRes.content[0]!.text).toMatch(/shared per server instance/);
-
-    const rebuildRes = await requestContext.run({ apiKey: 'other-user-key' }, () =>
-      mockServer.callTool('rebuild_search_index', {}),
-    );
-    expect(rebuildRes.isError).toBe(true);
-    expect(rebuildRes.content[0]!.text).toMatch(/shared per server instance/);
+    expect(await status()).toEqual(await getSearchIndexStatus(store));
+    expect(await requestContext.run({ apiKey: 'other-user-key' }, () => status())).toBeUndefined();
   });
 });
