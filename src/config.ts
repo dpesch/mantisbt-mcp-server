@@ -103,6 +103,9 @@ export const DEFAULT_SEARCH_MODEL = 'Xenova/paraphrase-multilingual-MiniLM-L12-v
  * other's data. The host keeps it recognisable; the hash covers URL and API
  * key, never the key itself. Without credentials: an empty folder of its own.
  */
+/** Matches every name instanceDirName() builds from credentials: `<host>-<hash16>` or `<hash16>`. */
+export const INSTANCE_DIR_NAME = /^(?:[a-z0-9.-]+-)?[0-9a-f]{16}$/i;
+
 export function instanceDirName(baseUrl: string | undefined, apiKey: string | undefined): string {
   if (!baseUrl || !apiKey) return 'unconfigured';
   const url = normalizeBaseUrl(baseUrl);

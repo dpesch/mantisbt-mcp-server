@@ -2,6 +2,7 @@ import { readFile, writeFile, unlink, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { requestContext } from './context.js';
 import { instanceDirName } from './config.js';
+import { pruneUserCacheDirs, USER_CACHE_SUBDIR } from './cache-cleanup.js';
 import type { MantisProject, MantisUser, MantisVersion, MantisCategory, MantisTag } from './types.js';
 
 // ---------------------------------------------------------------------------
@@ -30,10 +31,14 @@ interface CacheFile {
 // MetadataCache
 // ---------------------------------------------------------------------------
 
+/** Per-user cache directories are pruned at most this often (#8860). */
+const PRUNE_INTERVAL_MS = 60 * 60 * 1000;
+
 export class MetadataCache {
   private readonly defaultCacheDir: string;
   private readonly rootCacheDir?: string;
   private readonly ttlSeconds: number;
+  private lastPrune = -Infinity;
 
   constructor(cacheDir: string, ttlSeconds: number, rootCacheDir?: string) {
     this.defaultCacheDir = cacheDir;
@@ -43,9 +48,14 @@ export class MetadataCache {
 
   get cacheDir(): string {
     const apiKey = requestContext.getStore()?.apiKey;
-    return apiKey && this.rootCacheDir
-      ? join(this.rootCacheDir, instanceDirName(process.env.MANTIS_BASE_URL, apiKey))
+    return apiKey && this.usersDir
+      ? join(this.usersDir, instanceDirName(process.env.MANTIS_BASE_URL, apiKey))
       : this.defaultCacheDir;
+  }
+
+  /** Parent of all per-user cache directories, and the only place pruneUserDirs() deletes in. */
+  private get usersDir(): string | undefined {
+    return this.rootCacheDir && join(this.rootCacheDir, USER_CACHE_SUBDIR);
   }
 
   get filePath(): string {
@@ -90,7 +100,7 @@ export class MetadataCache {
   }
 
   async save(data: CachedMetadata): Promise<void> {
-    await mkdir(this.cacheDir, { recursive: true });
+    await this.ensureCacheDir();
     const file: CacheFile = {
       timestamp: Date.now(),
       data,
@@ -149,12 +159,35 @@ export class MetadataCache {
     }
   }
 
+  /**
+   * Removes per-user cache directories nobody wrote to for a week, at most once
+   * per hour (see pruneUserCacheDirs). Never throws: a failed cleanup must not
+   * break startup or a request.
+   */
+  async pruneUserDirs(): Promise<void> {
+    const now = Date.now();
+    if (!this.usersDir || now - this.lastPrune < PRUNE_INTERVAL_MS) return;
+    this.lastPrune = now;
+    try {
+      const removed = await pruneUserCacheDirs(this.usersDir, { now });
+      if (removed > 0) process.stderr.write(`[mantisbt-cache] Removed unused per-user cache directories: ${removed}\n`);
+    } catch (err) {
+      process.stderr.write(`[mantisbt-cache] Per-user cache cleanup failed: ${err instanceof Error ? err.message : String(err)}\n`);
+    }
+  }
+
+  /** Creates the cache directory; a new per-user one is a moment to prune the others. */
+  private async ensureCacheDir(): Promise<void> {
+    const created = await mkdir(this.cacheDir, { recursive: true });
+    if (created !== undefined && requestContext.getStore()?.apiKey) void this.pruneUserDirs();
+  }
+
   getRemainingTtlSeconds(timestampMs: number): number {
     return Math.round(this.ttlSeconds - (Date.now() - timestampMs) / 1000);
   }
 
   async saveIssueFields(fields: string[]): Promise<void> {
-    await mkdir(this.cacheDir, { recursive: true });
+    await this.ensureCacheDir();
     const file = { timestamp: Date.now(), fields };
     await writeFile(this.issueFieldsFilePath, JSON.stringify(file, null, 2), 'utf-8');
   }

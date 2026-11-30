@@ -45,6 +45,7 @@ export async function createMcpServer(
     startupConfig.cacheRootDir,
   );
   console.error(`[mantisbt-config] cache directory: ${startupConfig.cacheDir}`);
+  if (transport === 'http') void cache.pruneUserDirs();
   if (startupConfig.search.enabled) console.error(`[mantisbt-config] search index: ${startupConfig.search.dir}`);
 
   const server = new McpServer({

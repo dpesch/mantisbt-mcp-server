@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 // vi.mock must be at module top level — vitest hoists it automatically
 vi.mock('node:fs/promises');
 
-import { readFile, writeFile, unlink, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, unlink, mkdir, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { MetadataCache, type CachedMetadata } from '../src/cache.js';
 import { requestContext } from '../src/context.js';
@@ -367,9 +367,39 @@ describe('MetadataCache – per-request isolation', () => {
     const pathA = vi.mocked(writeFile).mock.calls[0][0] as string;
     const pathB = vi.mocked(writeFile).mock.calls[1][0] as string;
 
-    expect(pathA).toBe(join(ROOT_DIR, instanceDirName(BASE_URL, 'user-a'), 'metadata.json'));
-    expect(pathB).toBe(join(ROOT_DIR, instanceDirName(BASE_URL, 'user-b'), 'metadata.json'));
+    expect(pathA).toBe(join(ROOT_DIR, 'users', instanceDirName(BASE_URL, 'user-a'), 'metadata.json'));
+    expect(pathB).toBe(join(ROOT_DIR, 'users', instanceDirName(BASE_URL, 'user-b'), 'metadata.json'));
     expect(pathA).not.toBe(pathB);
+  });
+
+  it('prunes users/ when a new per-user directory is created, at most once per hour', async () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 10, 30, 12) });
+    try {
+      vi.mocked(writeFile).mockResolvedValue(undefined);
+      vi.mocked(readdir).mockResolvedValue([]);
+      vi.stubEnv('MANTIS_BASE_URL', BASE_URL);
+      const cache = new MetadataCache(CACHE_DIR, TTL, ROOT_DIR);
+      const saveAs = (apiKey: string | undefined, created: boolean) => {
+        vi.mocked(mkdir).mockResolvedValueOnce(created ? '/created' : undefined);
+        const save = () => cache.save(makeSampleMetadata());
+        return apiKey ? requestContext.run({ apiKey }, save) : save();
+      };
+      const prunes = () => vi.mocked(readdir).mock.calls.filter(([dir]) => dir === join(ROOT_DIR, 'users')).length;
+
+      await saveAs('user-a', false);   // directory existed already
+      await saveAs(undefined, true);   // service key: its directory is never pruned
+      expect(prunes()).toBe(0);
+
+      await saveAs('user-b', true);    // new per-user directory
+      await vi.waitFor(() => expect(prunes()).toBe(1));
+
+      await saveAs('user-c', true);    // within the hour: no second run
+      vi.advanceTimersByTime(60 * 60 * 1000);
+      await saveAs('user-d', true);    // an hour later
+      await vi.waitFor(() => expect(prunes()).toBe(2));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('falls back to defaultCacheDir outside requestContext', () => {
