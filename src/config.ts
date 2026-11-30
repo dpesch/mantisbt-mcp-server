@@ -4,11 +4,14 @@ import { homedir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { normalizeBaseUrl, usesIndexPhpEntryPoint } from './client.js';
+import { requestContext } from './context.js';
 import { parseToolsets, type Toolset } from './toolsets.js';
 
 // ---------------------------------------------------------------------------
 // Config shape
 // ---------------------------------------------------------------------------
+
+export type HttpAuthMode = 'token' | 'mantis-key';
 
 export interface SearchConfig {
   enabled: boolean;
@@ -35,11 +38,14 @@ export interface ConnectionConfig {
  */
 export interface StartupConfig {
   cacheDir: string;
+  /** Root cache directory before per-instance subdirectories (used for per-user HTTP cache isolation). */
+  cacheRootDir: string;
   cacheTtl: number;
   uploadDir?: string;
   httpHost: string;
   httpPort: number;
   httpToken?: string;
+  httpAuthMode: HttpAuthMode;
   /** MCP_HTTP_MAX_BODY_SIZE as given; parsed by runHttp (parseMaxBodySize). */
   httpMaxBodySize?: string;
   search: SearchConfig;
@@ -107,10 +113,20 @@ export function instanceDirName(baseUrl: string | undefined, apiKey: string | un
   return host ? `${host}-${hash}` : hash;
 }
 
+export function parseHttpAuthMode(raw: string | undefined): HttpAuthMode {
+  if (raw === undefined || raw.trim() === '') return 'token';
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === 'token' || normalized === 'mantis-key') return normalized;
+  throw new Error(
+    `Invalid MCP_HTTP_AUTH_MODE="${raw}". Expected "token" (default) or "mantis-key".`
+  );
+}
+
 function readNonCredentialConfig(): StartupConfig {
   const defaultCacheDir = join(homedir(), '.cache', 'mantisbt-mcp');
+  const cacheRootDir = process.env.MANTIS_CACHE_DIR ?? defaultCacheDir;
   const instance = instanceDirName(process.env.MANTIS_BASE_URL, process.env.MANTIS_API_KEY);
-  const cacheDir = join(process.env.MANTIS_CACHE_DIR ?? defaultCacheDir, instance);
+  const cacheDir = join(cacheRootDir, instance);
   const cacheTtl = process.env.MANTIS_CACHE_TTL
     ? parseInt(process.env.MANTIS_CACHE_TTL, 10)
     : 3600;
@@ -130,11 +146,13 @@ function readNonCredentialConfig(): StartupConfig {
 
   return {
     cacheDir,
+    cacheRootDir,
     cacheTtl,
     uploadDir: process.env.MANTIS_UPLOAD_DIR,
     httpHost: process.env.MCP_HTTP_HOST ?? '127.0.0.1',
     httpPort: parseInt(process.env.PORT ?? '3000', 10),
     httpToken: process.env.MCP_HTTP_TOKEN,
+    httpAuthMode: parseHttpAuthMode(process.env.MCP_HTTP_AUTH_MODE),
     httpMaxBodySize: process.env.MCP_HTTP_MAX_BODY_SIZE,
     search: {
       enabled: searchEnabled,
@@ -191,12 +209,16 @@ export async function getStartupConfig(): Promise<StartupConfig> {
  * reachable unauthenticated by any process that can reach the port. Aborts
  * startup when the token is missing or blank so HTTP mode is never exposed open.
  */
-export function assertHttpAuthConfigured(httpToken: string | undefined): void {
+export function assertHttpAuthConfigured(
+  httpToken: string | undefined,
+  httpAuthMode: HttpAuthMode = 'token',
+): void {
+  if (httpAuthMode === 'mantis-key') return;
   if (httpToken === undefined || httpToken.trim() === '') {
     throw new Error(
       'HTTP transport requires authentication: set MCP_HTTP_TOKEN to a secret value.\n' +
       'Without it, all tools would be exposed unauthenticated. ' +
-      'Use the stdio transport (the default) if you do not need HTTP.'
+      'Set MCP_HTTP_AUTH_MODE=mantis-key for per-user MantisBT key auth, or use stdio transport.'
     );
   }
 }
@@ -217,12 +239,14 @@ export async function getConfig(): Promise<MantisConfig> {
 
   const missing: string[] = [];
   if (!baseUrl) missing.push('MANTIS_BASE_URL');
-  if (!apiKey) missing.push('MANTIS_API_KEY');
+  if (!apiKey && process.env.TRANSPORT !== 'http' && !requestContext.getStore()?.apiKey) {
+    missing.push('MANTIS_API_KEY');
+  }
 
   if (missing.length > 0) {
     throw new Error(
       `Missing required MantisBT configuration: ${missing.join(', ')}.\n` +
-      `Set the environment variables MANTIS_BASE_URL and MANTIS_API_KEY.`
+      `Set the environment variable${missing.length > 1 ? 's' : ''} ${missing.join(' and ')}.`
     );
   }
 

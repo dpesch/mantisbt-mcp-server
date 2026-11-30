@@ -12,9 +12,10 @@ services:
       - TRANSPORT=http
       - MCP_HTTP_HOST=0.0.0.0
       - PORT=${PORT:-3000}
-      - MCP_HTTP_TOKEN=${MCP_HTTP_TOKEN}
+      - MCP_HTTP_AUTH_MODE=${MCP_HTTP_AUTH_MODE:-token}
+      - MCP_HTTP_TOKEN=${MCP_HTTP_TOKEN:-}
       - MANTIS_BASE_URL=${MANTIS_BASE_URL}
-      - MANTIS_API_KEY=${MANTIS_API_KEY}
+      - MANTIS_API_KEY=${MANTIS_API_KEY:-}
       - MANTIS_USE_INDEX_PHP=${MANTIS_USE_INDEX_PHP:-}
       - MANTIS_CACHE_DIR=/home/node/.cache/mantisbt-mcp
       - MANTIS_CACHE_TTL=${MANTIS_CACHE_TTL:-3600}
