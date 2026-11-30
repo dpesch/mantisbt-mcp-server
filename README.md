@@ -331,6 +331,16 @@ Every `/mcp` request must send `Authorization: Bearer <token>`. Over HTTP, `uplo
 
 Health check: `GET http://localhost:3456/health` (always public, no token required)
 
+### Docker
+
+A multi-stage `Dockerfile` and `docker-compose.yml` are provided under `docker/`:
+
+```bash
+cp docker/.env.example docker/.env
+# Edit docker/.env and set MANTIS_BASE_URL, MANTIS_API_KEY, and MCP_HTTP_TOKEN
+docker compose -f docker/docker-compose.yml up -d --build
+```
+
 ## Security considerations
 
 Issue descriptions, notes and attachments are written by whoever can report or comment in your MantisBT — and the model reads them. Treat them as **untrusted input**: a prompt injection hidden in an issue can try to make the model call write tools such as `create_issue`, `update_issue` or `upload_file`.
