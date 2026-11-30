@@ -10,6 +10,7 @@ Tool-oriented recipes for the MantisBT MCP server — each recipe shows exactly 
 + [Discovering your instance](#discovering-your-instance)
   + [Get all projects](#get-all-projects)
   + [Valid select fields and enum values](#valid-select-fields-and-enum-values)
+  + [Read configuration options](#read-configuration-options)
 + [Issues](#issues)
   + [Fetch a single issue](#fetch-a-single-issue)
   + [Fetch multiple issues in one call](#fetch-multiple-issues-in-one-call)
@@ -22,9 +23,11 @@ Tool-oriented recipes for the MantisBT MCP server — each recipe shows exactly 
   + [Create an issue](#create-an-issue)
   + [Close an issue (status + resolution)](#close-an-issue-status--resolution)
   + [Resolve an issue with a reason note (single call)](#resolve-an-issue-with-a-reason-note-single-call)
+  + [Get a short response instead of the whole issue](#get-a-short-response-instead-of-the-whole-issue)
   + [Set custom fields](#set-custom-fields)
   + [Reassign an issue](#reassign-an-issue)
   + [Set fix version](#set-fix-version)
+  + [Move an issue to another project](#move-an-issue-to-another-project)
 + [Notes](#notes)
   + [Get notes for an issue](#get-notes-for-an-issue)
   + [Add a public note](#add-a-public-note)
@@ -35,6 +38,7 @@ Tool-oriented recipes for the MantisBT MCP server — each recipe shows exactly 
   + [Upload a local file](#upload-a-local-file)
   + [Upload file content (base64)](#upload-file-content-base64)
   + [List attachments](#list-attachments)
+  + [Delete an attachment](#delete-an-attachment)
 + [Relationships](#relationships)
   + [Mark as duplicate](#mark-as-duplicate)
   + [Link as related](#link-as-related)
@@ -52,7 +56,9 @@ Tool-oriented recipes for the MantisBT MCP server — each recipe shows exactly 
   + [Incremental index update](#incremental-index-update)
   + [Check index status](#check-index-status)
   + [Search by meaning](#search-by-meaning)
+  + [Search for an identifier](#search-for-an-identifier)
   + [Search with field enrichment](#search-with-field-enrichment)
+  + [Search with keyword highlights](#search-with-keyword-highlights)
 + [Projects & Categories](#projects--categories)
   + [Get a project with categories, users and versions](#get-a-project-with-categories-users-and-versions)
   + [List project categories](#list-project-categories)
@@ -61,6 +67,8 @@ Tool-oriented recipes for the MantisBT MCP server — each recipe shows exactly 
   + [Update a project version](#update-a-project-version)
   + [Release a version and create the next bugfix placeholder (deprecated)](#release-a-version-and-create-the-next-bugfix-placeholder-deprecated)
   + [Delete a project version](#delete-a-project-version)
+  + [Add and change project categories](#add-and-change-project-categories)
+  + [Delete categories and unlink custom fields](#delete-categories-and-unlink-custom-fields)
 + [Metadata](#metadata)
   + [Get a metadata summary](#get-a-metadata-summary)
   + [Refresh the metadata cache](#refresh-the-metadata-cache)
@@ -137,7 +145,7 @@ Valid group names: `issues`, `notes`, `links`, `files`, `projects`, `versions`, 
 }
 ```
 
-**Example B — all groups, delete-protection only** (36 of the 41 default tools):
+**Example B — all groups, delete-protection only** (37 of the 44 default tools):
 
 ```json
 {
@@ -150,6 +158,8 @@ Valid group names: `issues`, `notes`, `links`, `files`, `projects`, `versions`, 
 ```
 
 The `search` group additionally requires `MANTIS_SEARCH_ENABLED=true`. Without the `search` group in `MANTIS_TOOLSETS`, the search module — index, embedding model, background sync — is not started at all, even if `MANTIS_SEARCH_ENABLED=true` is set.
+
+> **HTTP server:** for a standalone server with `TRANSPORT=http` — token or per-user MantisBT key authentication, per-user metadata caches, upload restrictions — see [HTTP mode in the README](../README.md#http-mode). With a caller's own key, semantic search is unavailable.
 
 ---
 
@@ -245,6 +255,44 @@ Returns the valid `select` field names and the enum values (severity, status, pr
 `fields_source` is `"cache"`, `"live"`, or `"static"`. On localized installations each enum entry may include a `label` (localized) and a `canonical_name` (standard English). `create_issue` accepts both — pass the canonical English name (e.g. `minor`) or the localized name; the server resolves it automatically.
 
 > **Deprecated:** `get_issue_fields` (fields only) and `get_issue_enums` (enums only) are superseded by `get_issue_schema` — they will be removed in 2.0.0. The resource `mantis://enums` stays.
+
+---
+
+### Read configuration options
+
+Returns the raw value of one or more MantisBT configuration options, for example the status workflow — which status may follow which. The server passes MantisBT's answer through unchanged.
+
+**Tool:** `get_config`
+
+**Parameters:**
++ `options` — array of configuration option names, e.g. `"status_enum_workflow"`, `"status_enum_string"`, `"view_state_enum_string"`, `"access_levels_enum_string"`
+
+**Request:**
+
+```json
+{
+  "options": ["status_enum_workflow"]
+}
+```
+
+**Response (excerpt):**
+
+```json
+{
+  "configs": [
+    {
+      "option": "status_enum_workflow",
+      "value": {
+        "10": "20:feedback,30:acknowledged,40:confirmed,50:assigned,80:resolved",
+        "50": "10:new,20:feedback,80:resolved"
+        // ...
+      }
+    }
+  ]
+}
+```
+
+Each key of `value` is a current status ID, the string lists the statuses reachable from it as `id:name` pairs.
 
 ---
 
@@ -444,7 +492,7 @@ Pass a comma-separated list of field names to receive only the fields you need. 
 
 ### Filter by status
 
-Returns only issues with a specific status. The filter is applied client-side — the tool scans up to 500 issues internally.
+Returns only issues with a specific status. The filter is applied client-side — the tool scans up to 500 issues internally. If that limit ends the search before the page is full, the response contains `"truncated": true`.
 
 **Tool:** `list_issues`
 
@@ -649,10 +697,10 @@ Creates a new issue in MantisBT.
 **Tool:** `create_issue`
 
 **Parameters:**
-+ `summary` — issue title
++ `summary` — issue title; a single line of at most 128 characters (MantisBT 2.29 rejects line breaks and longer titles, so the server checks this before the request — put details into `description`)
 + `project_id` — numeric project ID
 + `category` — category name string
-+ `description` — _(optional)_ detailed description
++ `description` — detailed description (required)
 + `priority` — _(optional)_ priority: canonical English name (`none`, `low`, `normal`, `high`, `urgent`, `immediate`) or localized label. Default: `"normal"`. Use `get_issue_schema()` to see all available values.
 + `severity` — _(optional)_ severity: canonical English name (`feature`, `trivial`, `text`, `tweak`, `minor`, `major`, `crash`, `block`) or localized label. Default: `"minor"`. Use `get_issue_schema()` to see all available values.
 + `handler` — _(optional)_ assignee username (resolved to ID automatically)
@@ -731,7 +779,7 @@ Resolves and closes an issue. Always set **both** `status` and `resolution` — 
 }
 ```
 
-**Response:**
+**Response (excerpt):**
 
 ```json
 {
@@ -745,6 +793,8 @@ Resolves and closes an issue. Always set **both** `status` and `resolution` — 
 ```
 
 > **Note:** Resolution ID 20 is "fixed" in a default MantisBT installation. Use `get_issue_schema()` to confirm the correct ID for your instance.
+
+> **Note:** The status change must follow the status workflow of your instance. If MantisBT 2.29 rejects a transition, the error message lists the allowed next statuses — set one of those first (the workflow can be read with `get_config`, see [Read configuration options](#read-configuration-options)).
 
 ---
 
@@ -852,7 +902,7 @@ Changes the handler (assignee) of an existing issue.
 
 **Parameters:**
 + `id` — numeric issue ID
-+ `fields.handler` — username string (resolved to ID automatically)
++ `fields.handler` — user reference: `{ "name": "<username>" }` or `{ "id": <user_id> }`
 
 **Request:**
 
@@ -860,12 +910,12 @@ Changes the handler (assignee) of an existing issue.
 {
   "id": 1042,
   "fields": {
-    "handler": "jdoe"
+    "handler": { "name": "jdoe" }
   }
 }
 ```
 
-**Response:**
+**Response (excerpt):**
 
 ```json
 {
@@ -888,7 +938,7 @@ Sets the `fixed_in_version` field on an issue.
 
 **Parameters:**
 + `id` — numeric issue ID
-+ `fields.fixed_in_version` — version name string
++ `fields.fixed_in_version` — version reference: `{ "name": "<version name>" }` or `{ "id": <version_id> }`
 
 **Request:**
 
@@ -896,12 +946,12 @@ Sets the `fixed_in_version` field on an issue.
 {
   "id": 1042,
   "fields": {
-    "fixed_in_version": "2.1.0"
+    "fixed_in_version": { "name": "2.1.0" }
   }
 }
 ```
 
-**Response:**
+**Response (excerpt):**
 
 ```json
 {
@@ -950,13 +1000,14 @@ Moves an issue to another project and sets a category of the target project in t
   "project": { "id": 12, "name": "Backend Services" },
   "category": { "id": 31, "name": "Backend" },
   "status": { "id": 50, "name": "assigned" },
+  "resolution": { "id": 10, "name": "open" },
   "updated_at": "2024-11-06T11:30:00+00:00",
   "view_url": "https://mantis.example.com/view.php?id=1042",
   "note": { "id": 5521, "view_url": "https://mantis.example.com/view.php?id=1042#bugnote5521" }
 }
 ```
 
-> **Note:** The move runs before every other step. If it fails (for example because the user lacks `move_bug_threshold` in the current project or `report_bug_threshold` in the target project), nothing else is changed. If the fields fail after a successful move, the response reports `fields_error` — do not retry the move.
+> **Note:** The move runs before every other step. If it fails (for example because the user lacks `move_bug_threshold` in the current project or `report_bug_threshold` in the target project), nothing else is changed. If the fields fail after a successful move, the response reports `fields_error` — do not retry the move. The steps run in the order move, fields, monitors, note; a later failure is reported inline (`fields_error`, `notes_error`, `monitors_error`, `note_error`).
 
 ---
 
@@ -1183,7 +1234,7 @@ Attaches a file from the local filesystem to an issue.
 
 > **Note:** If the MantisBT instance does not return file metadata, the response is `{ "success": true }`.
 
-> **Note:** If `MANTIS_UPLOAD_DIR` is set, `file_path` must point to a file inside that directory. Paths outside the directory, path traversal attempts (`../`) and symbolic links that lead outside are rejected with an error. Setting it is recommended in stdio mode as well, so that a prompt injection in issue text cannot make the model upload arbitrary local files; starting with 2.0.0, `file_path` requires it. See [Security considerations](../README.md#security-considerations).
+> **Note:** If `MANTIS_UPLOAD_DIR` is set, `file_path` must point to a file inside that directory. Paths outside the directory, path traversal attempts (`../`) and symbolic links that lead outside are rejected with an error. Setting it is recommended in stdio mode as well, so that a prompt injection in issue text cannot make the model upload arbitrary local files; starting with 2.0.0, `file_path` requires it. Over the HTTP transport `file_path` is disabled unless `MANTIS_UPLOAD_DIR` is set — send the file via `content` (base64) instead. See [Security considerations](../README.md#security-considerations).
 
 ---
 
@@ -1374,7 +1425,7 @@ Marks issue A as blocking issue B (B cannot proceed until A is done). The direct
 **Parameters:**
 + `issue_id` — ID of the blocking issue (A)
 + `target_id` — ID of the blocked issue (B)
-+ `type_name` — `"parent_of"` (A blocks B) or `"child_of"` (A is blocked by B)
++ `type_name` — `"child_of"` (A blocks B; alias `"blocks"`) or `"parent_of"` (A depends on B; alias `"depends_on"`)
 
 **Example — A blocks B:**
 
@@ -1384,7 +1435,7 @@ Marks issue A as blocking issue B (B cannot proceed until A is done). The direct
 {
   "issue_id": 1038,
   "target_id": 1042,
-  "type_name": "parent_of"
+  "type_name": "child_of"
 }
 ```
 
@@ -1394,7 +1445,7 @@ Marks issue A as blocking issue B (B cannot proceed until A is done). The direct
 {
   "id": 7,
   "issue": { "id": 1038 },
-  "type": { "id": 2, "name": "parent of" }
+  "type": { "id": 3, "name": "child of" }
 }
 ```
 
@@ -1404,7 +1455,7 @@ Accepted values for `type_name`:
 + `parent_of` / `parent-of` / `depends_on`
 + `child_of` / `child-of` / `blocks`
 
-> **Note:** "A `child_of` B" means A is blocked by B (A depends on B). "A `parent_of` B" means A blocks B. Aliases `depends_on` (→ `parent_of`) and `blocks` (→ `child_of`) are also accepted. Dash variants (e.g. `related-to`, `parent-of`) work as well. Getting the direction wrong inverts the dependency.
+> **Note:** "A `child_of` B" means A blocks B. "A `parent_of` B" means A depends on B (B must be done first). Aliases `depends_on` (→ `parent_of`) and `blocks` (→ `child_of`) are also accepted. Dash variants (e.g. `related-to`, `parent-of`) work as well. Getting the direction wrong inverts the dependency.
 
 ---
 
@@ -1614,7 +1665,7 @@ Adds and/or removes watchers (monitors) of an issue in a single `update_issue` c
 }
 ```
 
-`monitors.current` always lists all remaining watchers. `monitors.added` lists names successfully added; `monitors.removed` lists names successfully removed; `monitors.not_monitoring` lists names that were not watching and were therefore skipped. Adding or removing other users requires the `monitor_add_others_bug_threshold` / `monitor_delete_others_bug_threshold` access level. The steps run in order — `fields`, monitors, `note`. Once one of them succeeded, a later failure is reported inline as `monitors_error` or `note_error` (nothing is rolled back); only when every requested step failed does the call return an error.
+`monitors.current` always lists all remaining watchers. `monitors.added` lists names successfully added; `monitors.removed` lists names successfully removed; `monitors.not_monitoring` lists names that were not watching and were therefore skipped. Adding or removing other users requires the `monitor_add_others_bug_threshold` / `monitor_delete_others_bug_threshold` access level. The steps run in order — move, `fields`, monitors, `note`. Once one of them succeeded, a later failure is reported inline as `fields_error`, `notes_error`, `monitors_error` or `note_error` (nothing is rolled back); only when every requested step failed does the call return an error.
 
 ---
 
@@ -1690,6 +1741,8 @@ Unsubscribes a user from notifications for an issue.
 ## Semantic Search
 
 > **Note:** All tools in this section require `MANTIS_SEARCH_ENABLED=true` in the server configuration.
+
+> **Note:** Over the HTTP transport, semantic search is unavailable for callers who use their own MantisBT key (`MCP_HTTP_AUTH_MODE=mantis-key` or an `X-Mantis-Api-Key` header) — the search index is built with `MANTIS_API_KEY` and shared per server instance. `search_issues`, `rebuild_search_index` and `get_search_index_status` then return an error. See [HTTP mode in the README](../README.md#http-mode).
 
 ### Build the initial index
 
@@ -1793,6 +1846,8 @@ Returns the number of indexed issues, total issue count, and the timestamp of th
 
 > **Deprecated:** `get_search_index_status` will be removed in 2.0.0 — use `get_metadata` (field `search_index`) as shown above.
 
+> **Note:** With a caller's own MantisBT key over HTTP, `get_metadata` omits `search_index` altogether (see the note at the top of this section).
+
 ---
 
 ### Search by meaning
@@ -1804,6 +1859,7 @@ Finds issues semantically similar to a natural language query, combined with key
 **Parameters:**
 + `query` — natural language search query
 + `top_n` — _(optional)_ number of results to return; default 10
++ `created_after`, `created_before`, `updated_after`, `updated_before` — _(optional)_ ISO-8601 timestamps (exclusive); only issues created or updated in that range are returned. The filter is applied to the `top_n` best matches, so fewer results can come back
 + `highlight` — _(optional)_ when `true`, adds keyword-matched excerpts to each result; default `false`
 
 **Request:**
@@ -2315,7 +2371,7 @@ Version 7 deleted successfully.
 
 ### Add and change project categories
 
-Creates categories, renames or disables existing ones and links custom fields to the project in one call. Requires MantisBT 2.29 or newer and `manage_project_threshold`. Use `project_id: 0` for global categories ("All Projects").
+Creates categories, renames or disables existing ones and links custom fields to the project in one call. Requires MantisBT 2.29 or newer and `manage_project_threshold`; linking custom fields also needs `custom_field_link_threshold`. Use `project_id: 0` for global categories ("All Projects").
 
 **Tool:** `update_project`
 
@@ -2357,7 +2413,7 @@ Creates categories, renames or disables existing ones and links custom fields to
 
 ### Delete categories and unlink custom fields
 
-Permanently deletes categories and unlinks custom fields from a project. The tool is hidden when the server runs with `MANTIS_DISABLE_DESTRUCTIVE=true`.
+Permanently deletes categories and unlinks custom fields from a project. Requires MantisBT 2.29 or newer and `manage_project_threshold`; custom fields also need `custom_field_link_threshold`. The tool is hidden when the server runs with `MANTIS_DISABLE_DESTRUCTIVE=true`.
 
 **Tool:** `remove_project_items`
 
@@ -2423,7 +2479,7 @@ Returns a compact overview of all cached metadata: total project and tag counts,
 }
 ```
 
-With `MANTIS_SEARCH_ENABLED=true` the response also contains a `search_index` block:
+With `MANTIS_SEARCH_ENABLED=true` the response also contains a `search_index` block (with `detail: "full"` as well). It is omitted when the caller uses their own MantisBT key over HTTP, because the search index is shared per server instance:
 
 ```json
 {
@@ -2462,6 +2518,8 @@ Forces a fresh fetch of all metadata from MantisBT before returning the summary.
 ```
 
 **Response:** same shape as the summary above, with `cached_at` updated to now.
+
+> **Deprecated:** `sync_metadata` will be removed in 2.0.0 — use `get_metadata` with `refresh: true` as shown above.
 
 ---
 
@@ -2534,7 +2592,7 @@ Returns the version of this mantisbt-mcp-server and of the connected MantisBT in
 
 ```json
 {
-  "mcp_server": { "version": "1.18.0", "commit": "9ebef4c", "built_at": "2026-11-09T12:00:00.000Z" },
+  "mcp_server": { "version": "1.19.0", "commit": "9ebef4c", "built_at": "2026-11-09T12:00:00.000Z" },
   "mantis": {
     "installed_version": "2.27.0",
     "latest_version": "2.27.1",
@@ -2545,7 +2603,7 @@ Returns the version of this mantisbt-mcp-server and of the connected MantisBT in
 
 Possible values for `status`: `up-to-date`, `update-available`, `newer-than-release`, `unknown`. Set `check_latest: false` to skip the GitHub comparison.
 
-`mcp_server` describes the running build, not the current `package.json`: `version` is the version it was built from, `commit` the short commit hash (with `-dirty` if there were uncommitted changes), `built_at` the build time. Only a published release reports a plain version; a local build, `npm run dev` or code run straight from `src/` reports e.g. `1.18.0-dev`. Without git, `commit` is left out; code run from `src/` has neither `commit` nor `built_at`.
+`mcp_server` describes the running build, not the current `package.json`: `version` is the version it was built from, `commit` the short commit hash (with `-dirty` if there were uncommitted changes), `built_at` the build time. Only a published release reports a plain version; a local build, `npm run dev` or code run straight from `src/` reports e.g. `1.19.0-dev`. Without git, `commit` is left out; code run from `src/` has neither `commit` nor `built_at`.
 
 > **Deprecated:** `get_mcp_version` and `get_mantis_version` will be removed in 2.0.0 — use `get_version` as shown above.
 
@@ -2577,6 +2635,8 @@ Returns the profile of the user associated with the configured API key. Useful t
   "access_level": { "id": 55, "name": "developer" }
 }
 ```
+
+> **Deprecated:** `list_languages` will be removed in 2.0.0 — use `get_current_user` (field `language`) as shown above.
 
 ---
 
@@ -2678,7 +2738,7 @@ Returns valid ID/name pairs for all issue enum fields (severity, priority, statu
 
 ```json
 {
-  "priorities": [
+  "priority": [
     { "id": 10, "name": "none" },
     { "id": 20, "name": "low" },
     { "id": 30, "name": "normal" },
@@ -2686,22 +2746,27 @@ Returns valid ID/name pairs for all issue enum fields (severity, priority, statu
     { "id": 50, "name": "urgent" },
     { "id": 60, "name": "immediate" }
   ],
-  "severities": [
+  "severity": [
     { "id": 10, "name": "feature" },
     { "id": 20, "name": "trivial" },
     { "id": 50, "name": "major" },
     { "id": 60, "name": "crash" }
   ],
-  "statuses": [
+  "status": [
     { "id": 10, "name": "new" },
     { "id": 50, "name": "assigned" },
     { "id": 80, "name": "resolved" },
     { "id": 90, "name": "closed" }
   ],
-  "resolutions": [
+  "resolution": [
     { "id": 10, "name": "open" },
     { "id": 20, "name": "fixed" },
     { "id": 60, "name": "duplicate" }
+  ],
+  "reproducibility": [
+    { "id": 10, "name": "always" },
+    { "id": 30, "name": "sometimes" },
+    { "id": 70, "name": "have not tried" }
   ]
 }
 ```
@@ -2812,7 +2877,7 @@ Lists all issues for a project and generates a status report grouped by severity
 **Required arguments:**
 + `project_id` — numeric project ID
 
-**What happens:** The prompt returns a message that instructs the LLM to call `list_issues` for the project and produce a structured report: open issue count, breakdown by severity, and a list of the most critical items.
+**What happens:** The prompt returns a message that instructs the LLM to call `list_issues` for the project and produce a structured report: open issue count, breakdown by severity, breakdown by handler, and a list of the most critical or longest-open items.
 
 **Example call:**
 

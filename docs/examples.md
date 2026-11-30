@@ -22,6 +22,10 @@ Practical examples of how to interact with MantisBT through Claude once the MCP 
 
 > "Which issues in the Webshop project are blocking the 2.4.0 release?"
 
+> "Which saved filters do I have?"
+
+> "Show me the issues of my saved filter 'My open bugs'."
+
 ---
 
 ### Creating issues
@@ -55,6 +59,9 @@ Practical examples of how to interact with MantisBT through Claude once the MCP 
 > "Remove jsmith from the watchers of issue #887."
 
 > "Move issue #1042 to the Backend project and set its category to 'API'."
+> *(Requires MantisBT 2.29 or newer.)*
+
+> "Delete issue #1200 permanently — it was only a test."
 
 ---
 
@@ -70,6 +77,8 @@ Practical examples of how to interact with MantisBT through Claude once the MCP 
 
 > "Make note #89 on issue #1042 private."
 
+> "Delete note #90 from issue #1042."
+
 ---
 
 ### Attachments
@@ -79,6 +88,7 @@ Practical examples of how to interact with MantisBT through Claude once the MCP 
 > "What files are attached to issue #930?"
 
 > "Delete the outdated screenshot from issue #930."
+> *(Requires MantisBT 2.29 or newer.)*
 
 ---
 
@@ -90,6 +100,8 @@ Practical examples of how to interact with MantisBT through Claude once the MCP 
 
 > "Issue #1100 blocks #1101 — please create that relationship."
 > *(direction matters: #1100 is the blocking issue)*
+
+> "Remove the relationship between #1044 and #1042."
 
 ---
 
@@ -122,10 +134,13 @@ Practical examples of how to interact with MantisBT through Claude once the MCP 
 > "List all categories in the Backend project."
 
 > "Add the category 'Payments' to the Backend project and make jdoe its default assignee."
+> *(Requires MantisBT 2.29 or newer.)*
 
 > "Disable the category 'Legacy' in project 12 and link the custom field 'Customer' to the project."
+> *(Requires MantisBT 2.29 or newer.)*
 
 > "Delete the unused category 'Test' from project 12."
+> *(Requires MantisBT 2.29 or newer.)*
 
 ---
 
@@ -146,6 +161,8 @@ Practical examples of how to interact with MantisBT through Claude once the MCP 
 > "Which MantisBT version is connected, and is it up to date?"
 
 > "Which fields can I use in a select query, and what status values are available?"
+
+> "Which statuses can an issue move to from 'new' in this installation?" *(reads the status workflow with `get_config`)*
 
 ---
 
@@ -217,9 +234,9 @@ The search also matches exact keywords, so identifiers, error codes and version 
 
 > "Find all issues about `CVE-2026-1234`."
 
-How identifiers are recognised: [Cookbook — Search for an identifier](cookbook.md#search-for-an-identifier).
-
 > "Find issues about the error `ERR_CERT_DATE_INVALID`."
+
+How identifiers are recognised: [Cookbook — Search for an identifier](cookbook.md#search-for-an-identifier).
 
 ---
 
@@ -258,6 +275,14 @@ For exact parameters and response shape, see the [Cookbook — Search with keywo
 > "Are there any known pitfalls when setting up the deployment pipeline?"
 
 > "Which issues describe problems that occur during initial environment setup?"
+
+---
+
+### Maintaining the index
+
+> "Rebuild the search index from scratch."
+
+> "Update the search index for project 3 only."
 
 ---
 

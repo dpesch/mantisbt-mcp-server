@@ -11,7 +11,7 @@ Ein [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) Server, der
 ## Voraussetzungen
 
 + Node.js ≥ 22
-+ MantisBT-Installation mit aktivierter REST-API (ab Version 2.23)
++ MantisBT-Installation mit aktivierter REST-API (ab Version 2.23); einige Tools erfordern MantisBT 2.29+ (`update_issue` mit `move_to_project`, `delete_file`, `update_project`, `remove_project_items`) – ab 2.29 sendet der Server den API-Token als `Authorization: Bearer`
 + MantisBT API-Token (unter *Mein Konto → API-Token* erstellen)
 
 ## Installation
@@ -71,21 +71,21 @@ npm run build
 | Variable | Pflicht | Standard | Beschreibung |
 |---|---|---|---|
 | `MANTIS_BASE_URL` | ✅ | – | Basis-URL der MantisBT-Installation. Beide Formate werden akzeptiert: `https://deine-mantis-instanz.example.com` und `https://deine-mantis-instanz.example.com/api/rest` – das `/api/rest`-Suffix wird automatisch normalisiert. |
-| `MANTIS_API_KEY` | ✅ (stdio) | – | API-Token für die Authentifizierung. Pflicht im `stdio`-Modus; optional im `http`-Modus, wenn Clients ihren eigenen Token per `X-Mantis-Api-Key` (mit `MCP_HTTP_TOKEN`) oder `Authorization: Bearer <token>` (mit `MCP_HTTP_AUTH_MODE=mantis-key`) mitsenden. |
+| `MANTIS_API_KEY` | ✅ (stdio) | – | API-Token für die Authentifizierung. Pflicht im `stdio`-Modus; optional im `http`-Modus, wenn Clients ihren eigenen Token per `X-Mantis-Api-Key` (mit `MCP_HTTP_TOKEN`) oder per `Authorization: Bearer <token>` / `X-Mantis-Api-Key` (mit `MCP_HTTP_AUTH_MODE=mantis-key`) mitsenden. Wird im `mantis-key`-Modus nicht für Anfragen verwendet – jeder Aufruf läuft mit dem eigenen Key des Aufrufers. |
 | `MANTIS_USE_INDEX_PHP` | – | auto | Auf `true` setzen, wenn URL-Rewriting nicht verfügbar ist – REST-Anfragen verwenden dann `/api/rest/index.php/` statt `/api/rest/`. Wird automatisch erkannt, wenn `MANTIS_BASE_URL` auf `/api/rest/index.php` endet; ein explizit gesetzter Wert hat immer Vorrang. Siehe [Cookbook](docs/cookbook.de.md#installation-ohne-url-rewriting-anbinden). |
 | `MANTIS_CACHE_DIR` | – | `~/.cache/mantisbt-mcp` | Basisverzeichnis für den Metadaten-Cache. Jede MantisBT-Instanz und jedes Konto (Basis-URL plus API-Key) bekommt ein eigenes Unterverzeichnis aus Hostname und Hash; der Server gibt dessen Pfad beim Start aus |
 | `MANTIS_CACHE_TTL` | – | `3600` | Cache-Lebensdauer in Sekunden |
 | `TRANSPORT` | – | `stdio` | Transport-Modus: `stdio` oder `http` |
 | `PORT` | – | `3000` | Port für HTTP-Modus |
-| `MCP_HTTP_HOST` | – | `127.0.0.1` | Bind-Adresse für HTTP-Modus. **Geändert von `0.0.0.0` auf `127.0.0.1`** – der Server horcht standardmäßig nur auf localhost. Für Docker oder Remote-Zugriff `0.0.0.0` setzen. |
-| `MCP_HTTP_AUTH_MODE` | – | `token` | HTTP-Authentifizierungsmodus: `token` (Standard, erfordert `MCP_HTTP_TOKEN` als striktes Gate; Clients können zusätzlich `X-Mantis-Api-Key` senden) oder `mantis-key` (Opt-in-Mehrbenutzermodus, bei dem Clients ihren eigenen MantisBT-API-Key direkt per `Authorization: Bearer <key>` senden). Im stdio-Modus ohne Bedeutung. |
+| `MCP_HTTP_HOST` | – | `127.0.0.1` | Bind-Adresse für HTTP-Modus; standardmäßig horcht der Server nur auf localhost. Für Remote-Zugriff `0.0.0.0` setzen. Das Docker-Setup setzt sie im Container bereits auf `0.0.0.0` – von wo der veröffentlichte Port auf dem Host erreichbar ist, steuert `HOST_IP` (Standard `127.0.0.1`) in `docker/.env`. |
+| `MCP_HTTP_AUTH_MODE` | – | `token` | HTTP-Authentifizierungsmodus: `token` (Standard, erfordert `MCP_HTTP_TOKEN` als striktes Gate; Clients können zusätzlich `X-Mantis-Api-Key` senden) oder `mantis-key` (Opt-in-Mehrbenutzermodus, bei dem Clients ihren eigenen MantisBT-API-Key direkt per `Authorization: Bearer <key>` oder `X-Mantis-Api-Key` senden; sind beide gesetzt, gewinnt `X-Mantis-Api-Key`). Im stdio-Modus ohne Bedeutung. |
 | `MCP_HTTP_TOKEN` | ✅ (`token`-Modus) | – | Bearer-Token für den `/mcp`-Endpunkt (`Authorization: Bearer <token>`). **Pflicht bei `MCP_HTTP_AUTH_MODE=token`** (Standard) – der Server startet ohne diesen Wert nicht. Im `mantis-key`- und `stdio`-Modus ohne Bedeutung; im `mantis-key`-Modus warnt der Server beim Start, wenn er noch gesetzt ist. `/health` ist immer öffentlich. |
 | `MCP_HTTP_MAX_BODY_SIZE` | – | `67108864` (64 MB) | Größter angenommener Request-Body für `/mcp` in Bytes; größere bekommen `413 Payload Too Large`. Leer oder nicht gesetzt gilt der Standardwert; im HTTP-Modus muss jeder andere Wert eine positive ganze Zahl sein, sonst startet der Server nicht. Im stdio-Modus ohne Bedeutung. |
 | `MANTIS_SEARCH_ENABLED` | – | `false` | Auf `true` setzen, um die semantische Suche zu aktivieren |
 | `MANTIS_SEARCH_BACKEND` | – | `vectra` | Vektorspeicher: `vectra` (reines JS) oder `sqlite-vec` (manuelle Installation erforderlich) |
 | `MANTIS_SEARCH_DIR` | – | `{MANTIS_CACHE_DIR}/<instanz>/search` | Basisverzeichnis für den Suchindex; auch ein ausdrücklich gesetzter Wert bekommt ein Unterverzeichnis pro Instanz und Konto (`{MANTIS_SEARCH_DIR}/<instanz>`) |
 | `MANTIS_SEARCH_MODEL` | – | `Xenova/paraphrase-multilingual-MiniLM-L12-v2` | Embedding-Modell (wird beim ersten Start einmalig heruntergeladen, ~80 MB). Nach einem Wechsel baut der nächste Sync den Index von selbst neu auf. |
-| `MANTIS_SEARCH_THREADS` | – | `1` | Anzahl der ONNX-Intra-Op-Threads für das Embedding-Modell. Standard ist 1, um CPU-Sättigung auf Mehrkernsystemen und in WSL zu verhindern. Auf Rechnern mit 4 oder mehr Kernen ist `4` ein guter Wert: Ein vollständiger Neuaufbau von 7.700 Issues dauerte damit 160 s statt 377 s mit 1 Thread. Die Einstellung beschleunigt vor allem das Indexieren; eine Suchanfrage ist ein einzelner kurzer Text und profitiert kaum. Wirksam ab 1.16.0 – frühere Versionen haben die Einstellung ignoriert und immer alle Kerne genutzt. |
+| `MANTIS_SEARCH_THREADS` | – | `1` | Anzahl der ONNX-Intra-Op-Threads für das Embedding-Modell. Standard ist 1, um CPU-Sättigung auf Mehrkernsystemen und in WSL zu verhindern. Auf Rechnern mit 4 oder mehr Kernen ist `4` ein guter Wert: Ein vollständiger Neuaufbau von 7.700 Issues dauerte damit 160 s statt 377 s mit 1 Thread. Die Einstellung beschleunigt vor allem das Indexieren; eine Suchanfrage ist ein einzelner kurzer Text und profitiert kaum. |
 | `MANTIS_UPLOAD_DIR` | – | – | Schränkt den `file_path` von `upload_file` auf dieses Verzeichnis ein (Pfad-Traversal via `../` und symbolische Links, die nach außen führen, werden blockiert; das Verzeichnis sollte für weniger vertrauenswürdige Nutzer nicht beschreibbar sein, denn ein Link, der zwischen Prüfung und Lesen ausgetauscht wird, fällt nicht auf). Im **stdio-Modus** ist `file_path` ohne diese Variable unbeschränkt – **das Setzen wird auch im stdio-Modus empfohlen** (siehe [Sicherheitshinweise](#sicherheitshinweise)); ab 2.0.0 ist `file_path` auch im stdio-Modus deaktiviert, solange sie nicht gesetzt ist. Im **HTTP-Modus** liest `file_path` aus dem Dateisystem des Servers und ist deshalb **deaktiviert, sofern diese Variable nicht gesetzt ist** – HTTP-Clients sollten stattdessen den Parameter `content` (Base64) verwenden. |
 | `MANTIS_TOOLSETS` | – | – (alle) | Kommagetrennte Liste der anzubietenden Tool-Gruppen: `issues`, `notes`, `links`, `files`, `projects`, `versions`, `meta`, `search` (Groß-/Kleinschreibung egal). Nicht gesetzt oder leer bedeutet alle Gruppen. Die Gruppe `search` erfordert zusätzlich `MANTIS_SEARCH_ENABLED=true`; ohne die Gruppe wird das Such-Modul gar nicht gestartet. Ein unbekannter Gruppenname stoppt den Server beim Start mit einer Meldung, die die gültigen Namen auflistet. Siehe [Angebotene Tools einschränken](#angebotene-tools-einschränken) und das [Cookbook](docs/cookbook.de.md#nur-bestimmte-tool-gruppen-anbieten). |
 | `MANTIS_DISABLE_DESTRUCTIVE` | – | `false` | Auf `true` setzen, um alle destruktiven Tools auszublenden – `delete_issue`, `delete_note`, `delete_file`, `delete_version`, `remove_project_items`, `remove_relationship`, `remove_monitor` – unabhängig von den aktiven Gruppen. Ausgeblendete Tools werden nicht aufgelistet und liefern »Tool … not found«, wenn sie aufgerufen werden. `update_issue` lehnt dann auch `remove_monitors` ab. |
@@ -95,7 +95,7 @@ npm run build
 Zwei Umgebungsvariablen reduzieren die dem Modell angebotene Tool-Oberfläche – sinnvoll, um den Kontext des Modells kürzer zu halten und versehentliche destruktive Operationen zu verhindern:
 
 + **`MANTIS_TOOLSETS`** – nur die aufgelisteten Gruppen einbinden (kommagetrennt, Groß-/Kleinschreibung egal)
-+ **`MANTIS_DISABLE_DESTRUCTIVE=true`** – zusätzlich `delete_issue`, `delete_note`, `delete_version`, `remove_relationship` und `remove_monitor` ausblenden, unabhängig von den aktiven Gruppen
++ **`MANTIS_DISABLE_DESTRUCTIVE=true`** – zusätzlich `delete_file`, `delete_issue`, `delete_note`, `delete_version`, `remove_project_items`, `remove_relationship` und `remove_monitor` ausblenden, unabhängig von den aktiven Gruppen
 
 Ausgeblendete Tools werden nicht aufgelistet und liefern »Tool … not found«, wenn sie aufgerufen werden.
 
@@ -107,7 +107,7 @@ Ausgeblendete Tools werden nicht aufgelistet und liefern »Tool … not found«,
 | `files` | `upload_file`, `delete_file`¹ |
 | `projects` | `list_projects`, `get_project`, `update_project`, `remove_project_items`¹, `list_filters`, `get_project_categories`†, `get_project_users`†, `get_project_versions`†, `find_project_member`† |
 | `versions` | `create_version`, `update_version`, `delete_version`¹, `release_version`† |
-| `meta` | `get_metadata`, `get_issue_schema`, `get_config`, `get_version`, `get_current_user`, `get_metadata_full`†, `sync_metadata`†, `get_search_index_status`†, `get_issue_fields`†, `get_issue_enums`†, `get_mcp_version`†, `get_mantis_version`†, `list_languages`† |
+| `meta` | `get_metadata`, `get_issue_schema`, `get_config`, `get_version`, `get_current_user`, `get_metadata_full`†, `sync_metadata`†, `get_search_index_status`† ², `get_issue_fields`†, `get_issue_enums`†, `get_mcp_version`†, `get_mantis_version`†, `list_languages`† |
 | `search` | `search_issues`, `rebuild_search_index` ² |
 
 ¹ wird von `MANTIS_DISABLE_DESTRUCTIVE=true` ausgeblendet · † veraltet, wird in 2.0.0 entfernt · ² erfordert zusätzlich `MANTIS_SEARCH_ENABLED=true`; ohne die Gruppe `search` wird das Such-Modul gar nicht gestartet
@@ -157,7 +157,7 @@ Veraltete Tools gehören immer zur gleichen Gruppe wie ihr Ersatz – eine Grupp
 
 | Tool | Beschreibung |
 |---|---|
-| `get_issue` | Ein Issue per `id` oder mehrere per `ids` (1–50) in einem Aufruf abrufen – genau eines von beiden angeben; mit `ids` lautet die Antwort `{ issues, requested, found, failed }`, nicht zugängliche IDs liefern `null` an ihrer Position; optionales `select` zur Feldauswahl |
+| `get_issue` | Ein Issue per `id` oder mehrere per `ids` (1–50) in einem Aufruf abrufen – genau eines von beiden angeben; mit `ids` lautet die Antwort `{ issues, requested, found, failed }`, fehlende oder nicht zugängliche IDs liefern `null` an ihrer Position; optionales `select` zur Feldauswahl |
 | `get_issues` | **Veraltet:** stattdessen `get_issue` mit `ids` verwenden – wird in 2.0.0 entfernt |
 | `list_issues` | Issues nach Projekt, Status, Autor u.v.m. filtern; optionales `select` für Feldprojektion und `status` für clientseitige Statusfilterung – kanonische englische Statusnamen (z.B. `"new"`, `"resolved"`) werden per ID abgeglichen und funktionieren damit sprachunabhängig auf lokalisierten Installationen; `group_by` (`"status"`, `"handler"`, `"priority"`, `"category"`) liefert statt einer Issue-Liste Zählwerte pro Gruppe – alle Filter greifen weiterhin, `page`, `page_size` und `select` werden ignoriert |
 | `create_issue` | Neues Issue anlegen; `severity` und `priority` müssen kanonische englische Namen sein (z.B. `minor`, `major`, `normal`, `high`) – `get_issue_schema` aufrufen, um alle gültigen Werte und deren lokalisierte Bezeichnungen zu sehen; optionaler `handler`-Parameter akzeptiert einen Benutzernamen als Alternative zu `handler_id` (wird gegen die Projektmitglieder aufgelöst); optionales `custom_fields` zum Setzen benutzerdefinierter Felder; `response: "short"` liefert statt des ganzen Issues nur dessen Kernfelder (Standard `"full"`, ab 2.0.0 `"short"`) |
@@ -208,7 +208,7 @@ Veraltete Tools gehören immer zur gleichen Gruppe wie ihr Ersatz – eine Grupp
 |---|---|
 | `list_projects` | Alle zugänglichen Projekte auflisten; gibt normalisierte Projektdaten zurück (konsistent mit dem Metadaten-Cache) |
 | `get_project` | Stammdaten eines Projekts (id, name, status, enabled, Unterprojekte) sowie auf Anfrage Kategorien, Benutzer und/oder Versionen in einem Aufruf; `access_level` und `member_query` implizieren `users`; `obsolete`/`inherit` implizieren `versions` |
-| `update_project` | Kategorien anlegen (`add_categories`), umbenennen, neu zuweisen oder deaktivieren (`update_categories`) und Custom Fields verknüpfen (`link_fields`); `project_id: 0` adressiert globale Kategorien; erfordert MantisBT 2.29 oder neuer und `manage_project_threshold` |
+| `update_project` | Kategorien anlegen (`add_categories`), umbenennen, neu zuweisen oder deaktivieren (`update_categories`) und Custom Fields verknüpfen (`link_fields`); `project_id: 0` adressiert globale Kategorien; erfordert MantisBT 2.29 oder neuer und `manage_project_threshold`; `link_fields` braucht zusätzlich `custom_field_link_threshold` |
 | `remove_project_items` | Kategorien dauerhaft löschen (`delete_categories`) und Custom Fields vom Projekt lösen (`unlink_fields`); erfordert MantisBT 2.29 oder neuer und `manage_project_threshold`; wird von `MANTIS_DISABLE_DESTRUCTIVE=true` ausgeblendet |
 | `get_project_versions` | **Veraltet:** stattdessen `get_project` mit `include: ["versions"]` verwenden – wird in 2.0.0 entfernt |
 | `create_version` | Neue Version in einem Projekt erstellen; gibt das erstellte Versionsobjekt zurück (id, name, description, released, obsolete, timestamp); erfordert `manage_project_threshold` (Standard: Manager) |
@@ -223,9 +223,9 @@ Veraltete Tools gehören immer zur gleichen Gruppe wie ihr Ersatz – eine Grupp
 
 Die semantische Suche versteht die *Bedeutung* einer Anfrage, nicht nur ihre Stichwörter. Formuliere in natürlicher Sprache – die Suche findet konzeptuell verwandte Issues, auch wenn die genauen Begriffe nicht übereinstimmen:
 
-+ *„Login funktioniert nach Passwort-Reset nicht"* – findet Issues rund um Authentifizierungsgrenzfälle
-+ *„Performance-Probleme auf der Checkout-Seite"* – liefert verwandte Meldungen unabhängig von der verwendeten Terminologie
-+ *„doppelte Einträge in der Rechnungsliste"* – erkennt auch Issues, die als „zweifach angezeigt", „dupliziert" o.ä. beschrieben sind
++ *»Login funktioniert nach Passwort-Reset nicht«* – findet Issues rund um Authentifizierungsgrenzfälle
++ *»Performance-Probleme auf der Checkout-Seite«* – liefert verwandte Meldungen unabhängig von der verwendeten Terminologie
++ *»doppelte Einträge in der Rechnungsliste«* – erkennt auch Issues, die als ›zweifach angezeigt‹, ›dupliziert‹ o.ä. beschrieben sind
 
 Das Embedding-Modell (~80 MB) läuft vollständig **offline** – kein OpenAI-Key, keine externe API. Es wird beim ersten Start einmalig heruntergeladen und lokal gecacht. Issues werden bei jedem Serverstart inkrementell indexiert (nur neue und geänderte Issues werden neu verarbeitet). Starten mehrere Client-Sitzungen gleichzeitig einen Server, synchronisiert nur einer davon den gemeinsamen Index. Das Modell wird bei der ersten Nutzung geladen und nach 10 Minuten ohne Einbetten wieder entladen, damit ruhende Sitzungen seinen Speicher (~0,9 GB pro Serverprozess) nicht dauerhaft belegen. Lange Beschreibungen werden in bis zu 8 Abschnitte geteilt, damit auch Details weiter unten gefunden werden; der Index enthält dadurch etwa 1,7 Vektoren pro Issue (rund 115 MB bei 7.700 Issues), die jeder Serverprozess mit aktivierter Suche im Speicher hält. Die Rangfolge berücksichtigt zusätzlich exakte Stichworttreffer, sodass eine Suche nach einem Bezeichner, Fehlercode oder einer Versionsnummer die Issues findet, die ihn enthalten – und alle Issues, die eine solche Kennung vollständig enthalten, vor allen anderen auflistet, sofern die Kennung nicht in mehr als 20 Issues vorkommt.
 
@@ -234,7 +234,7 @@ Aktivierung mit `MANTIS_SEARCH_ENABLED=true`.
 | Tool | Beschreibung |
 |---|---|
 | `search_issues` | Natürlichsprachige Suche über alle indizierten Issues – kombiniert semantische Ähnlichkeit mit Stichwortsuche (BM25), damit auch exakte Begriffe wie Bezeichner oder Fehlercodes gefunden werden; Issues, die eine Kennung aus der Anfrage enthalten (Auftragsnummer, CVE, Version, Code-Bezeichner), stehen vorn; liefert Top-N-Ergebnisse mit der Cosine-Similarity als `score`, sortiert nach der kombinierten Rangfolge; optionales `select` (kommagetrennte Feldnamen) reichert jedes Ergebnis mit den angeforderten Issue-Feldern an; optionales `highlight` (boolean, Standard `false`) fügt je Ergebnis ein `highlights`-Feld mit keyword-basierten Ausschnitten aus `summary` und `description` hinzu (Treffer werden in `**fett**` dargestellt) |
-| `rebuild_search_index` | Suchindex aufbauen oder aktualisieren; `full: true` löscht und baut ihn vollständig neu |
+| `rebuild_search_index` | Suchindex aufbauen oder aktualisieren; optionales `project_id` beschränkt ihn auf ein Projekt; `full: true` löscht und baut ihn vollständig neu |
 | `get_search_index_status` | **Veraltet:** stattdessen `get_metadata` (Feld `search_index`) verwenden – wird in 2.0.0 entfernt |
 
 #### Welches Backend wählen?
@@ -267,7 +267,7 @@ npm install sqlite-vec better-sqlite3
 | `list_filters` | Gespeicherte Filter auflisten |
 | `get_current_user` | Eigenes Benutzerprofil abrufen – enthält `language` (die MantisBT-Sprache des Benutzers, ein Hinweis auf die Sprache für Issue-Texte und Notizen) |
 | `list_languages` | **Veraltet:** stattdessen `get_current_user` (Feld `language`) verwenden – wird in 2.0.0 entfernt |
-| `get_config` | Server-Konfiguration (Basis-URL, Cache-TTL) anzeigen |
+| `get_config` | MantisBT-Konfigurationsoptionen per `GET /config` lesen; erforderlich `options` (Array von Optionsnamen, z.B. `status_enum_string`, `status_enum_workflow`) |
 | `get_mantis_version` | **Veraltet:** stattdessen `get_version` verwenden – wird in 2.0.0 entfernt |
 | `get_mcp_version` | **Veraltet:** stattdessen `get_version` verwenden – wird in 2.0.0 entfernt |
 
@@ -324,7 +324,7 @@ Für den Einsatz als eigenständiger Server (z.B. in Remote- oder Team-Setups). 
 MCP_HTTP_TOKEN=secret MANTIS_BASE_URL=... MANTIS_API_KEY=... \
   TRANSPORT=http PORT=3456 node dist/index.js
 
-# Opt-in-Mehrbenutzermodus ('mantis-key'): Clients authentifizieren sich direkt per Authorization: Bearer <mantis_key>
+# Opt-in-Mehrbenutzermodus ('mantis-key'): Clients authentifizieren sich direkt per Authorization: Bearer <mantis_key> oder X-Mantis-Api-Key (MANTIS_API_KEY wird für Anfragen nicht verwendet)
 MCP_HTTP_AUTH_MODE=mantis-key MANTIS_BASE_URL=... \
   TRANSPORT=http PORT=3456 MCP_HTTP_HOST=0.0.0.0 node dist/index.js
 ```
@@ -342,6 +342,8 @@ cp docker/.env.example docker/.env
 # docker/.env anpassen und MANTIS_BASE_URL, MANTIS_API_KEY sowie MCP_HTTP_TOKEN setzen
 docker compose -f docker/docker-compose.yml up -d --build
 ```
+
+`HOST_IP` in `docker/.env` (Standard `127.0.0.1`) steuert, von wo der veröffentlichte Port erreichbar ist – für den Zugriff aus dem Netz eine LAN-IP oder `0.0.0.0` setzen. Für den `mantis-key`-Modus `MCP_HTTP_AUTH_MODE=mantis-key` setzen und `MCP_HTTP_TOKEN` entfernen (siehe `docker/.env.example`).
 
 ## Sicherheitshinweise
 

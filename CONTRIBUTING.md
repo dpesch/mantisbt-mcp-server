@@ -12,7 +12,7 @@ Thank you for your interest in contributing to `mantisbt-mcp-server`!
 ```bash
 git clone https://codeberg.org/dpesch/mantisbt-mcp-server
 cd mantisbt-mcp-server
-npm install
+npm run init   # checks Node ≥ 22, installs dependencies and git hooks, runs a typecheck
 npm run build
 ```
 
@@ -22,6 +22,7 @@ npm run build
 npm run dev       # TypeScript watch mode
 npm run typecheck # Type check without emitting files
 npm run build     # Single build
+npm test          # Run tests (vitest) — CI runs them too
 ```
 
 Set the required environment variables:
@@ -70,7 +71,8 @@ Open an issue on [Codeberg](https://codeberg.org/dpesch/mantisbt-mcp-server/issu
 
 + TypeScript strict mode
 + No external HTTP libraries (use `fetch`)
-+ Keep the module structure: `src/tools/` for MCP tool registrations
++ Keep the module structure: `src/tools/` for MCP tool registrations (the search tools are registered in `src/search/tools.ts`)
++ Add every new tool to `TOOL_GROUPS` in `src/toolsets.ts`; `tests/toolsets.test.ts` checks both directions (every registered tool has a group, every grouped tool exists)
 + English for code and comments; German is welcome in issues and PRs
 
 ## License

@@ -11,7 +11,7 @@ A [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server that i
 ## Requirements
 
 + Node.js ≥ 22
-+ MantisBT installation with REST API enabled (version 2.23+)
++ MantisBT installation with REST API enabled (version 2.23+); some tools need MantisBT 2.29+ (`update_issue` with `move_to_project`, `delete_file`, `update_project`, `remove_project_items`) — on 2.29+ the server sends the API token as `Authorization: Bearer`
 + MantisBT API token (create under *My Account → API Tokens*)
 
 ## Installation
@@ -71,21 +71,21 @@ npm run build
 | Variable | Required | Default | Description |
 |---|---|---|---|
 | `MANTIS_BASE_URL` | ✅ | – | Base URL of your MantisBT installation. Both `https://your-mantis.example.com` and `https://your-mantis.example.com/api/rest` are accepted — the `/api/rest` suffix is normalized automatically. |
-| `MANTIS_API_KEY` | ✅ (stdio) | – | API token for authentication. Required in `stdio` mode; optional in `http` mode when clients pass their own token via `X-Mantis-Api-Key` (with `MCP_HTTP_TOKEN`) or `Authorization: Bearer <token>` (with `MCP_HTTP_AUTH_MODE=mantis-key`). |
+| `MANTIS_API_KEY` | ✅ (stdio) | – | API token for authentication. Required in `stdio` mode; optional in `http` mode when clients pass their own token via `X-Mantis-Api-Key` (with `MCP_HTTP_TOKEN`) or via `Authorization: Bearer <token>` / `X-Mantis-Api-Key` (with `MCP_HTTP_AUTH_MODE=mantis-key`). Not used for requests in `mantis-key` mode — every call runs with the caller's own key. |
 | `MANTIS_USE_INDEX_PHP` | – | auto | Set to `true` when URL rewriting is unavailable — REST requests then use `/api/rest/index.php/` instead of `/api/rest/`. Detected automatically when `MANTIS_BASE_URL` ends with `/api/rest/index.php`; an explicit value always wins. See the [cookbook](docs/cookbook.md#connect-to-an-installation-without-url-rewriting). |
 | `MANTIS_CACHE_DIR` | – | `~/.cache/mantisbt-mcp` | Base directory for the metadata cache. Each MantisBT instance and account (base URL plus API key) gets a subdirectory of its own, named after the host plus a hash; the server logs its path on startup |
 | `MANTIS_CACHE_TTL` | – | `3600` | Cache lifetime in seconds |
 | `TRANSPORT` | – | `stdio` | Transport mode: `stdio` or `http` |
 | `PORT` | – | `3000` | Port for HTTP mode |
-| `MCP_HTTP_HOST` | – | `127.0.0.1` | Bind address for HTTP mode. **Changed from `0.0.0.0` to `127.0.0.1`** — the server now listens on localhost only by default. Set to `0.0.0.0` for Docker or remote access. |
-| `MCP_HTTP_AUTH_MODE` | – | `token` | HTTP authentication mode: `token` (default, requires `MCP_HTTP_TOKEN` as a strict gate; callers may also pass `X-Mantis-Api-Key`) or `mantis-key` (opt-in multi-user mode where callers pass their own MantisBT API key directly via `Authorization: Bearer <key>`). Ignored in stdio mode. |
+| `MCP_HTTP_HOST` | – | `127.0.0.1` | Bind address for HTTP mode; by default the server listens on localhost only. Set to `0.0.0.0` for remote access. The Docker setup already sets it to `0.0.0.0` inside the container — from where the published port is reachable on the host is controlled by `HOST_IP` (default `127.0.0.1`) in `docker/.env`. |
+| `MCP_HTTP_AUTH_MODE` | – | `token` | HTTP authentication mode: `token` (default, requires `MCP_HTTP_TOKEN` as a strict gate; callers may also pass `X-Mantis-Api-Key`) or `mantis-key` (opt-in multi-user mode where callers pass their own MantisBT API key directly via `Authorization: Bearer <key>` or `X-Mantis-Api-Key`; if both are sent, `X-Mantis-Api-Key` wins). Ignored in stdio mode. |
 | `MCP_HTTP_TOKEN` | ✅ (`token` mode) | – | Bearer token for the `/mcp` endpoint (`Authorization: Bearer <token>`). **Required in HTTP mode when `MCP_HTTP_AUTH_MODE=token`** (the default) — the server refuses to start without it. Ignored in `mantis-key` and `stdio` modes; in `mantis-key` mode the server warns at startup if it is still set. The `/health` endpoint is always public. |
 | `MCP_HTTP_MAX_BODY_SIZE` | – | `67108864` (64 MB) | Largest accepted `/mcp` request body in bytes; larger ones get `413 Payload Too Large`. Empty or unset means the default; in HTTP mode any other value must be a positive whole number, otherwise the server does not start. Ignored in stdio mode. |
 | `MANTIS_SEARCH_ENABLED` | – | `false` | Set to `true` to enable semantic search |
 | `MANTIS_SEARCH_BACKEND` | – | `vectra` | Vector store backend: `vectra` (pure JS) or `sqlite-vec` (requires manual install) |
 | `MANTIS_SEARCH_DIR` | – | `{MANTIS_CACHE_DIR}/<instance>/search` | Base directory for the search index; an explicit value also gets a subdirectory per instance and account (`{MANTIS_SEARCH_DIR}/<instance>`) |
 | `MANTIS_SEARCH_MODEL` | – | `Xenova/paraphrase-multilingual-MiniLM-L12-v2` | Embedding model name (downloaded once on first use, ~80 MB). After a change the index is rebuilt automatically on the next sync. |
-| `MANTIS_SEARCH_THREADS` | – | `1` | Number of ONNX intra-op threads for the embedding model. Default is 1 to prevent CPU saturation on multi-core machines and WSL. On a machine with 4 or more cores, `4` is a good value: a full rebuild of 7,700 issues took 160 s instead of 377 s with 1 thread. The setting mainly speeds up indexing; a search query is a single short text and hardly benefits. Effective since 1.16.0 — earlier versions ignored this setting and always used every core. |
+| `MANTIS_SEARCH_THREADS` | – | `1` | Number of ONNX intra-op threads for the embedding model. Default is 1 to prevent CPU saturation on multi-core machines and WSL. On a machine with 4 or more cores, `4` is a good value: a full rebuild of 7,700 issues took 160 s instead of 377 s with 1 thread. The setting mainly speeds up indexing; a search query is a single short text and hardly benefits. |
 | `MANTIS_UPLOAD_DIR` | – | – | Restrict `upload_file`'s `file_path` to files within this directory (path traversal via `../` and symbolic links that lead outside are blocked; keep the directory unwritable for less trusted users, as a link swapped in between check and read is not caught). In **stdio mode** `file_path` is unrestricted unless this is set — **setting it is recommended in stdio mode as well** (see [Security considerations](#security-considerations)); starting with 2.0.0, `file_path` will be disabled in stdio mode too unless it is set. In **HTTP mode** `file_path` reads from the server's filesystem, so it is **disabled unless this variable is set** — HTTP clients should upload via the `content` (Base64) parameter instead. |
 | `MANTIS_TOOLSETS` | – | – (all) | Comma-separated list of tool groups to offer: `issues`, `notes`, `links`, `files`, `projects`, `versions`, `meta`, `search` (case-insensitive). Unset or empty means all groups. The `search` group additionally requires `MANTIS_SEARCH_ENABLED=true`; without the group the search module is not started at all. An unknown group name stops the server at startup with a message listing the valid names. See [Limit the offered tools](#limit-the-offered-tools) and the [cookbook](docs/cookbook.md#offer-only-some-tool-groups). |
 | `MANTIS_DISABLE_DESTRUCTIVE` | – | `false` | Set to `true` to hide every destructive tool — `delete_issue`, `delete_note`, `delete_file`, `delete_version`, `remove_project_items`, `remove_relationship`, `remove_monitor` — regardless of the active groups. Hidden tools are not listed and return "Tool … not found" when called. `update_issue` then also rejects `remove_monitors`. |
@@ -95,7 +95,7 @@ npm run build
 Two env vars reduce the tool surface offered to the model — useful to keep the model's context shorter and to prevent accidental destructive operations:
 
 + **`MANTIS_TOOLSETS`** — include only the listed groups (comma-separated, case-insensitive)
-+ **`MANTIS_DISABLE_DESTRUCTIVE=true`** — additionally hide `delete_issue`, `delete_note`, `delete_version`, `remove_relationship`, and `remove_monitor` regardless of the active groups
++ **`MANTIS_DISABLE_DESTRUCTIVE=true`** — additionally hide `delete_file`, `delete_issue`, `delete_note`, `delete_version`, `remove_project_items`, `remove_relationship`, and `remove_monitor` regardless of the active groups
 
 Hidden tools are not listed and return "Tool … not found" when called.
 
@@ -107,7 +107,7 @@ Hidden tools are not listed and return "Tool … not found" when called.
 | `files` | `upload_file`, `delete_file`¹ |
 | `projects` | `list_projects`, `get_project`, `update_project`, `remove_project_items`¹, `list_filters`, `get_project_categories`†, `get_project_users`†, `get_project_versions`†, `find_project_member`† |
 | `versions` | `create_version`, `update_version`, `delete_version`¹, `release_version`† |
-| `meta` | `get_metadata`, `get_issue_schema`, `get_config`, `get_version`, `get_current_user`, `get_metadata_full`†, `sync_metadata`†, `get_search_index_status`†, `get_issue_fields`†, `get_issue_enums`†, `get_mcp_version`†, `get_mantis_version`†, `list_languages`† |
+| `meta` | `get_metadata`, `get_issue_schema`, `get_config`, `get_version`, `get_current_user`, `get_metadata_full`†, `sync_metadata`†, `get_search_index_status`† ², `get_issue_fields`†, `get_issue_enums`†, `get_mcp_version`†, `get_mantis_version`†, `list_languages`† |
 | `search` | `search_issues`, `rebuild_search_index` ² |
 
 ¹ hidden by `MANTIS_DISABLE_DESTRUCTIVE=true` · † deprecated, removed in 2.0.0 · ² additionally requires `MANTIS_SEARCH_ENABLED=true`; without the `search` group the search module is not started at all
@@ -208,7 +208,7 @@ Deprecated tools always belong to the same group as their replacement — disabl
 |---|---|
 | `list_projects` | List all accessible projects; returns normalized project data (consistent with the metadata cache) |
 | `get_project` | Get one project's master data (id, name, status, enabled, subprojects) plus, on request, its categories, users and/or versions in one call; `access_level` and `member_query` imply `users`; `obsolete`/`inherit` imply `versions` |
-| `update_project` | Add categories (`add_categories`), rename, reassign or disable them (`update_categories`) and link custom fields (`link_fields`); `project_id: 0` addresses global categories; requires MantisBT 2.29 or newer and `manage_project_threshold` |
+| `update_project` | Add categories (`add_categories`), rename, reassign or disable them (`update_categories`) and link custom fields (`link_fields`); `project_id: 0` addresses global categories; requires MantisBT 2.29 or newer and `manage_project_threshold`; `link_fields` additionally needs `custom_field_link_threshold` |
 | `remove_project_items` | Permanently delete categories (`delete_categories`) and unlink custom fields (`unlink_fields`) from a project; requires MantisBT 2.29 or newer and `manage_project_threshold`; hidden by `MANTIS_DISABLE_DESTRUCTIVE=true` |
 | `get_project_versions` | **Deprecated:** use `get_project` with `include: ["versions"]` instead — will be removed in 2.0.0 |
 | `create_version` | Create a new version in a project; returns the created version object (id, name, description, released, obsolete, timestamp); requires `manage_project_threshold` (default: manager) |
@@ -234,7 +234,7 @@ Activate with `MANTIS_SEARCH_ENABLED=true`.
 | Tool | Description |
 |---|---|
 | `search_issues` | Natural language search over all indexed issues — combines semantic similarity with keyword matching (BM25), so exact terms such as identifiers or error codes are found as well; issues containing an identifier from the query (order number, CVE, version, code name) come first; returns top-N results with the cosine similarity as `score`, ordered by the combined ranking; optional `select` (comma-separated field names) enriches each result with the requested issue fields; optional `highlight` (boolean, default `false`) adds a `highlights` field per result with keyword-matched excerpts from `summary` and `description` (matched terms shown in `**bold**`) |
-| `rebuild_search_index` | Build or update the search index; `full: true` clears and rebuilds from scratch |
+| `rebuild_search_index` | Build or update the search index; optional `project_id` restricts it to one project; `full: true` clears and rebuilds from scratch |
 | `get_search_index_status` | **Deprecated:** use `get_metadata` (field `search_index`) instead — will be removed in 2.0.0 |
 
 #### Which backend to choose?
@@ -267,7 +267,7 @@ npm install sqlite-vec better-sqlite3
 | `list_filters` | List saved filters |
 | `get_current_user` | Retrieve your own user profile — includes `language` (the user's MantisBT language, a hint for which language to use in issue texts and notes) |
 | `list_languages` | **Deprecated:** use `get_current_user` (field `language`) instead — will be removed in 2.0.0 |
-| `get_config` | Show server configuration (base URL, cache TTL) |
+| `get_config` | Read MantisBT configuration options via `GET /config`; required `options` (array of option names, e.g. `status_enum_string`, `status_enum_workflow`) |
 | `get_mantis_version` | **Deprecated:** use `get_version` instead — will be removed in 2.0.0 |
 | `get_mcp_version` | **Deprecated:** use `get_version` instead — will be removed in 2.0.0 |
 
@@ -324,7 +324,7 @@ For use as a standalone server (e.g. in remote or shared team setups). By defaul
 MCP_HTTP_TOKEN=secret MANTIS_BASE_URL=... MANTIS_API_KEY=... \
   TRANSPORT=http PORT=3456 node dist/index.js
 
-# Opt-in multi-user mode ('mantis-key'): callers authenticate directly with Authorization: Bearer <mantis_key>
+# Opt-in multi-user mode ('mantis-key'): callers authenticate directly with Authorization: Bearer <mantis_key> or X-Mantis-Api-Key (MANTIS_API_KEY is not used for requests)
 MCP_HTTP_AUTH_MODE=mantis-key MANTIS_BASE_URL=... \
   TRANSPORT=http PORT=3456 MCP_HTTP_HOST=0.0.0.0 node dist/index.js
 ```
@@ -342,6 +342,8 @@ cp docker/.env.example docker/.env
 # Edit docker/.env and set MANTIS_BASE_URL, MANTIS_API_KEY, and MCP_HTTP_TOKEN
 docker compose -f docker/docker-compose.yml up -d --build
 ```
+
+`HOST_IP` in `docker/.env` (default `127.0.0.1`) controls from where the published port is reachable — set it to a LAN IP or `0.0.0.0` to expose it on the network. For `mantis-key` mode, set `MCP_HTTP_AUTH_MODE=mantis-key` and remove `MCP_HTTP_TOKEN` (see `docker/.env.example`).
 
 ## Security considerations
 

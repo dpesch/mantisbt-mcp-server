@@ -10,6 +10,7 @@ Tool-orientierte Rezepte für den MantisBT MCP Server – jedes Rezept zeigt gen
 + [Die eigene Instanz erkunden](#die-eigene-instanz-erkunden)
   + [Alle Projekte abrufen](#alle-projekte-abrufen)
   + [Gültige select-Felder und Enum-Werte ermitteln](#gültige-select-felder-und-enum-werte-ermitteln)
+  + [Konfigurationsoptionen lesen](#konfigurationsoptionen-lesen)
 + [Issues](#issues)
   + [Einzelnes Issue abrufen](#einzelnes-issue-abrufen)
   + [Mehrere Issues in einem Aufruf abrufen](#mehrere-issues-in-einem-aufruf-abrufen)
@@ -22,9 +23,11 @@ Tool-orientierte Rezepte für den MantisBT MCP Server – jedes Rezept zeigt gen
   + [Issue erstellen](#issue-erstellen)
   + [Issue schließen (Status + Auflösung)](#issue-schließen-status--auflösung)
   + [Issue auflösen mit Begründungs-Notiz (ein Aufruf)](#issue-auflösen-mit-begründungs-notiz-ein-aufruf)
+  + [Kurze Antwort statt des ganzen Issues](#kurze-antwort-statt-des-ganzen-issues)
   + [Benutzerdefinierte Felder setzen](#benutzerdefinierte-felder-setzen)
   + [Issue neu zuweisen](#issue-neu-zuweisen)
   + [Fix-Version setzen](#fix-version-setzen)
+  + [Issue in ein anderes Projekt verschieben](#issue-in-ein-anderes-projekt-verschieben)
 + [Notizen](#notizen)
   + [Notizen eines Issues abrufen](#notizen-eines-issues-abrufen)
   + [Öffentliche Notiz hinzufügen](#öffentliche-notiz-hinzufügen)
@@ -35,6 +38,7 @@ Tool-orientierte Rezepte für den MantisBT MCP Server – jedes Rezept zeigt gen
   + [Lokale Datei hochladen](#lokale-datei-hochladen)
   + [Dateiinhalt hochladen (Base64)](#dateiinhalt-hochladen-base64)
   + [Anhänge auflisten](#anhänge-auflisten)
+  + [Anhang löschen](#anhang-löschen)
 + [Verknüpfungen](#verknüpfungen)
   + [Als Duplikat markieren](#als-duplikat-markieren)
   + [Als verwandt verknüpfen](#als-verwandt-verknüpfen)
@@ -52,7 +56,9 @@ Tool-orientierte Rezepte für den MantisBT MCP Server – jedes Rezept zeigt gen
   + [Inkrementelles Index-Update](#inkrementelles-index-update)
   + [Index-Status prüfen](#index-status-prüfen)
   + [Nach Bedeutung suchen](#nach-bedeutung-suchen)
+  + [Nach einer Kennung suchen](#nach-einer-kennung-suchen)
   + [Suche mit Felderweiterung](#suche-mit-felderweiterung)
+  + [Suche mit Keyword-Highlights](#suche-mit-keyword-highlights)
 + [Projekte & Kategorien](#projekte--kategorien)
   + [Projekt mit Kategorien, Nutzern und Versionen abrufen](#projekt-mit-kategorien-nutzern-und-versionen-abrufen)
   + [Projektkategorien auflisten](#projektkategorien-auflisten)
@@ -61,6 +67,8 @@ Tool-orientierte Rezepte für den MantisBT MCP Server – jedes Rezept zeigt gen
   + [Projektversion aktualisieren](#projektversion-aktualisieren)
   + [Version freigeben und nächsten Bugfix-Platzhalter erstellen (veraltet)](#version-freigeben-und-nächsten-bugfix-platzhalter-erstellen-veraltet)
   + [Projektversion löschen](#projektversion-löschen)
+  + [Projektkategorien anlegen und ändern](#projektkategorien-anlegen-und-ändern)
+  + [Kategorien löschen und Custom Fields lösen](#kategorien-löschen-und-custom-fields-lösen)
 + [Metadaten](#metadaten)
   + [Metadaten-Zusammenfassung abrufen](#metadaten-zusammenfassung-abrufen)
   + [Metadaten-Cache aktualisieren](#metadaten-cache-aktualisieren)
@@ -137,7 +145,7 @@ Gültige Gruppennamen: `issues`, `notes`, `links`, `files`, `projects`, `version
 }
 ```
 
-**Beispiel B – alle Gruppen, nur Löschschutz** (36 von 41 Standard-Tools):
+**Beispiel B – alle Gruppen, nur Löschschutz** (37 von 44 Standard-Tools):
 
 ```json
 {
@@ -150,6 +158,8 @@ Gültige Gruppennamen: `issues`, `notes`, `links`, `files`, `projects`, `version
 ```
 
 Die Gruppe `search` erfordert zusätzlich `MANTIS_SEARCH_ENABLED=true`. Fehlt `search` in `MANTIS_TOOLSETS`, wird das Such-Modul – Index, Embedding-Modell, Hintergrund-Sync – gar nicht gestartet, auch wenn `MANTIS_SEARCH_ENABLED=true` gesetzt ist.
+
+> **HTTP-Server:** für einen eigenständigen Server mit `TRANSPORT=http` – Authentifizierung per Token oder per eigenem MantisBT-Schlüssel, Metadaten-Caches je Benutzer, Upload-Beschränkungen – siehe [HTTP-Modus im README](../README.de.md#http-modus). Mit dem eigenen Schlüssel eines Aufrufers ist die semantische Suche nicht verfügbar.
 
 ---
 
@@ -245,6 +255,44 @@ Gibt die gültigen `select`-Feldnamen und die Enum-Werte (severity, status, prio
 `fields_source` ist `"cache"`, `"live"` oder `"static"`. Auf lokalisierten Installationen kann jeder Enum-Eintrag ein `label` (lokalisiert) und einen `canonical_name` (englischer Standardname) enthalten. `create_issue` akzeptiert beides – kanonische englische Namen (z.B. `minor`) wie auch lokalisierte Namen; der Server löst den Wert automatisch auf.
 
 > **Veraltet:** `get_issue_fields` (nur Felder) und `get_issue_enums` (nur Enums) werden durch `get_issue_schema` abgelöst – sie werden in 2.0.0 entfernt. Die Ressource `mantis://enums` bleibt erhalten.
+
+---
+
+### Konfigurationsoptionen lesen
+
+Gibt den Rohwert einer oder mehrerer MantisBT-Konfigurationsoptionen zurück, zum Beispiel den Status-Workflow – welcher Status auf welchen folgen darf. Der Server reicht die Antwort von MantisBT unverändert durch.
+
+**Tool:** `get_config`
+
+**Parameter:**
++ `options` – Array mit Namen von Konfigurationsoptionen, z. B. `"status_enum_workflow"`, `"status_enum_string"`, `"view_state_enum_string"`, `"access_levels_enum_string"`
+
+**Request:**
+
+```json
+{
+  "options": ["status_enum_workflow"]
+}
+```
+
+**Response (Ausschnitt):**
+
+```json
+{
+  "configs": [
+    {
+      "option": "status_enum_workflow",
+      "value": {
+        "10": "20:feedback,30:acknowledged,40:confirmed,50:assigned,80:resolved",
+        "50": "10:new,20:feedback,80:resolved"
+        // ...
+      }
+    }
+  ]
+}
+```
+
+Jeder Schlüssel von `value` ist eine aktuelle Status-ID, die Zeichenkette listet die von dort erreichbaren Status als `id:name`-Paare.
 
 ---
 
@@ -444,7 +492,7 @@ Eine kommagetrennte Liste von Feldnamen übergeben, um nur die benötigten Felde
 
 ### Nach Status filtern
 
-Gibt nur Issues mit einem bestimmten Status zurück. Der Filter wird clientseitig angewendet – das Tool durchsucht intern bis zu 500 Issues.
+Gibt nur Issues mit einem bestimmten Status zurück. Der Filter wird clientseitig angewendet – das Tool durchsucht intern bis zu 500 Issues. Beendet dieses Limit die Suche, bevor die Seite voll ist, enthält die Antwort `"truncated": true`.
 
 **Tool:** `list_issues`
 
@@ -649,10 +697,10 @@ Legt ein neues Issue in MantisBT an.
 **Tool:** `create_issue`
 
 **Parameter:**
-+ `summary` – Titel des Issues
++ `summary` – Titel des Issues; einzeilig und höchstens 128 Zeichen lang (MantisBT 2.29 lehnt Zeilenumbrüche und längere Titel ab, der Server prüft das deshalb vor der Anfrage – Details gehören in `description`)
 + `project_id` – numerische Projekt-ID
 + `category` – Kategoriename als Zeichenkette
-+ `description` – _(optional)_ ausführliche Beschreibung
++ `description` – ausführliche Beschreibung (Pflichtfeld)
 + `priority` – _(optional)_ Priorität: kanonischer englischer Name (`none`, `low`, `normal`, `high`, `urgent`, `immediate`) oder lokalisierter Begriff. Standard: `"normal"`. Alle verfügbaren Werte über `get_issue_schema()` ermitteln.
 + `severity` – _(optional)_ Schweregrad: kanonischer englischer Name (`feature`, `trivial`, `text`, `tweak`, `minor`, `major`, `crash`, `block`) oder lokalisierter Begriff. Standard: `"minor"`. Alle verfügbaren Werte über `get_issue_schema()` ermitteln.
 + `handler` – _(optional)_ Benutzername des Bearbeiters (wird automatisch in eine ID aufgelöst)
@@ -731,7 +779,7 @@ Löst ein Issue auf und schließt es. **Immer beide Felder** `status` und `resol
 }
 ```
 
-**Response:**
+**Response (Ausschnitt):**
 
 ```json
 {
@@ -745,6 +793,8 @@ Löst ein Issue auf und schließt es. **Immer beide Felder** `status` und `resol
 ```
 
 > **Hinweis:** Auflösungs-ID 20 entspricht in einer Standard-MantisBT-Installation »behoben«. Mit `get_issue_schema()` die korrekte ID für die eigene Instanz prüfen.
+
+> **Hinweis:** Die Statusänderung muss dem Status-Workflow der Instanz folgen. Lehnt MantisBT 2.29 einen Übergang ab, nennt die Fehlermeldung die erlaubten Folgestatus – zuerst einen davon setzen (den Workflow liefert `get_config`, siehe [Konfigurationsoptionen lesen](#konfigurationsoptionen-lesen)).
 
 ---
 
@@ -852,7 +902,7 @@ Schreibt Custom-Field-Werte beim Anlegen oder Aktualisieren. Dasselbe `custom_fi
 
 **Parameter:**
 + `id` – numerische Issue-ID
-+ `fields.handler` – Benutzername (wird automatisch in eine ID aufgelöst)
++ `fields.handler` – Benutzer-Referenz: `{ "name": "<Benutzername>" }` oder `{ "id": <user_id> }`
 
 **Request:**
 
@@ -860,12 +910,12 @@ Schreibt Custom-Field-Werte beim Anlegen oder Aktualisieren. Dasselbe `custom_fi
 {
   "id": 1042,
   "fields": {
-    "handler": "jdoe"
+    "handler": { "name": "jdoe" }
   }
 }
 ```
 
-**Response:**
+**Response (Ausschnitt):**
 
 ```json
 {
@@ -888,7 +938,7 @@ Setzt das Feld `fixed_in_version` eines Issues.
 
 **Parameter:**
 + `id` – numerische Issue-ID
-+ `fields.fixed_in_version` – Versionsname als Zeichenkette
++ `fields.fixed_in_version` – Versions-Referenz: `{ "name": "<Versionsname>" }` oder `{ "id": <version_id> }`
 
 **Request:**
 
@@ -896,12 +946,12 @@ Setzt das Feld `fixed_in_version` eines Issues.
 {
   "id": 1042,
   "fields": {
-    "fixed_in_version": "2.1.0"
+    "fixed_in_version": { "name": "2.1.0" }
   }
 }
 ```
 
-**Response:**
+**Response (Ausschnitt):**
 
 ```json
 {
@@ -950,13 +1000,14 @@ Verschiebt ein Issue in ein anderes Projekt und setzt im selben Aufruf eine Kate
   "project": { "id": 12, "name": "Backend Services" },
   "category": { "id": 31, "name": "Backend" },
   "status": { "id": 50, "name": "assigned" },
+  "resolution": { "id": 10, "name": "open" },
   "updated_at": "2024-11-06T11:30:00+00:00",
   "view_url": "https://mantis.example.com/view.php?id=1042",
   "note": { "id": 5521, "view_url": "https://mantis.example.com/view.php?id=1042#bugnote5521" }
 }
 ```
 
-> **Hinweis:** Das Verschieben läuft vor allen anderen Schritten. Scheitert es (etwa weil `move_bug_threshold` im aktuellen oder `report_bug_threshold` im Zielprojekt fehlt), wird nichts weiter geändert. Scheitern danach die Felder, meldet die Antwort `fields_error` – das Verschieben dann nicht wiederholen.
+> **Hinweis:** Das Verschieben läuft vor allen anderen Schritten. Scheitert es (etwa weil `move_bug_threshold` im aktuellen oder `report_bug_threshold` im Zielprojekt fehlt), wird nichts weiter geändert. Scheitern danach die Felder, meldet die Antwort `fields_error` – das Verschieben dann nicht wiederholen. Die Schritte laufen in der Reihenfolge Verschieben, Felder, Beobachter, Notiz; ein späterer Fehler wird inline gemeldet (`fields_error`, `notes_error`, `monitors_error`, `note_error`).
 
 ---
 
@@ -1183,7 +1234,7 @@ Hängt eine Datei aus dem lokalen Dateisystem an ein Issue an.
 
 > **Hinweis:** Falls die MantisBT-Instanz keine Datei-Metadaten zurückgibt, lautet die Response `{ "success": true }`.
 
-> **Hinweis:** Wenn `MANTIS_UPLOAD_DIR` gesetzt ist, muss `file_path` auf eine Datei innerhalb dieses Verzeichnisses zeigen. Pfade außerhalb des Verzeichnisses, Path-Traversal-Versuche (`../`) und symbolische Links, die nach außen führen, werden mit einem Fehler abgelehnt. Das Setzen wird auch im stdio-Modus empfohlen, damit eine Prompt Injection im Tickettext das Modell nicht dazu bringen kann, beliebige lokale Dateien hochzuladen; ab 2.0.0 setzt `file_path` die Variable voraus. Siehe [Sicherheitshinweise](../README.de.md#sicherheitshinweise).
+> **Hinweis:** Wenn `MANTIS_UPLOAD_DIR` gesetzt ist, muss `file_path` auf eine Datei innerhalb dieses Verzeichnisses zeigen. Pfade außerhalb des Verzeichnisses, Path-Traversal-Versuche (`../`) und symbolische Links, die nach außen führen, werden mit einem Fehler abgelehnt. Das Setzen wird auch im stdio-Modus empfohlen, damit eine Prompt Injection im Tickettext das Modell nicht dazu bringen kann, beliebige lokale Dateien hochzuladen; ab 2.0.0 setzt `file_path` die Variable voraus. Über den HTTP-Transport ist `file_path` deaktiviert, solange `MANTIS_UPLOAD_DIR` nicht gesetzt ist – die Datei stattdessen per `content` (Base64) senden. Siehe [Sicherheitshinweise](../README.de.md#sicherheitshinweise).
 
 ---
 
@@ -1374,7 +1425,7 @@ Markiert Issue A als blockierend für Issue B (B kann nicht fortgeführt werden,
 **Parameter:**
 + `issue_id` – ID des blockierenden Issues (A)
 + `target_id` – ID des blockierten Issues (B)
-+ `type_name` – `"parent_of"` (A blockiert B) oder `"child_of"` (A wird von B blockiert)
++ `type_name` – `"child_of"` (A blockiert B; Alias `"blocks"`) oder `"parent_of"` (A hängt von B ab; Alias `"depends_on"`)
 
 **Beispiel – A blockiert B:**
 
@@ -1384,7 +1435,7 @@ Markiert Issue A als blockierend für Issue B (B kann nicht fortgeführt werden,
 {
   "issue_id": 1038,
   "target_id": 1042,
-  "type_name": "parent_of"
+  "type_name": "child_of"
 }
 ```
 
@@ -1394,7 +1445,7 @@ Markiert Issue A als blockierend für Issue B (B kann nicht fortgeführt werden,
 {
   "id": 7,
   "issue": { "id": 1038 },
-  "type": { "id": 2, "name": "parent of" }
+  "type": { "id": 3, "name": "child of" }
 }
 ```
 
@@ -1404,7 +1455,7 @@ Akzeptierte Werte für `type_name`:
 + `parent_of` / `parent-of` / `depends_on`
 + `child_of` / `child-of` / `blocks`
 
-> **Hinweis:** »A `child_of` B« bedeutet, dass A von B blockiert wird (A hängt von B ab). »A `parent_of` B« bedeutet, dass A B blockiert. Die Aliase `depends_on` (→ `parent_of`) und `blocks` (→ `child_of`) werden ebenfalls akzeptiert. Strich-Varianten (z.B. `related-to`, `parent-of`) funktionieren gleichermaßen. Eine falsche Richtung kehrt die Abhängigkeit um.
+> **Hinweis:** »A `child_of` B« bedeutet, dass A B blockiert. »A `parent_of` B« bedeutet, dass A von B abhängt (B muss zuerst erledigt sein). Die Aliase `depends_on` (→ `parent_of`) und `blocks` (→ `child_of`) werden ebenfalls akzeptiert. Strich-Varianten (z.B. `related-to`, `parent-of`) funktionieren gleichermaßen. Eine falsche Richtung kehrt die Abhängigkeit um.
 
 ---
 
@@ -1614,7 +1665,7 @@ Fügt Beobachter (Monitore) eines Issues hinzu und/oder entfernt sie in einem ei
 }
 ```
 
-`monitors.current` listet stets alle verbleibenden Beobachter. `monitors.added` enthält erfolgreich hinzugefügte, `monitors.removed` erfolgreich entfernte Namen; `monitors.not_monitoring` enthält Namen, die das Issue nicht beobachtet haben und daher übersprungen wurden. Andere Benutzer hinzuzufügen oder zu entfernen erfordert die Zugriffsstufe `monitor_add_others_bug_threshold` bzw. `monitor_delete_others_bug_threshold`. Die Schritte laufen nacheinander – `fields`, Beobachter, `note`. Sobald einer davon geklappt hat, wird ein späterer Fehler in der Antwort als `monitors_error` bzw. `note_error` gemeldet (nichts wird zurückgenommen); nur wenn alle angeforderten Schritte fehlschlagen, liefert der Aufruf einen Fehler.
+`monitors.current` listet stets alle verbleibenden Beobachter. `monitors.added` enthält erfolgreich hinzugefügte, `monitors.removed` erfolgreich entfernte Namen; `monitors.not_monitoring` enthält Namen, die das Issue nicht beobachtet haben und daher übersprungen wurden. Andere Benutzer hinzuzufügen oder zu entfernen erfordert die Zugriffsstufe `monitor_add_others_bug_threshold` bzw. `monitor_delete_others_bug_threshold`. Die Schritte laufen nacheinander – Verschieben, `fields`, Beobachter, `note`. Sobald einer davon geklappt hat, wird ein späterer Fehler in der Antwort als `fields_error`, `notes_error`, `monitors_error` bzw. `note_error` gemeldet (nichts wird zurückgenommen); nur wenn alle angeforderten Schritte fehlschlagen, liefert der Aufruf einen Fehler.
 
 ---
 
@@ -1690,6 +1741,8 @@ Deabonniert einen Benutzer von Benachrichtigungen zu einem Issue.
 ## Semantische Suche
 
 > **Hinweis:** Alle Tools in diesem Abschnitt erfordern `MANTIS_SEARCH_ENABLED=true` in der Server-Konfiguration.
+
+> **Hinweis:** Über den HTTP-Transport ist die semantische Suche für Aufrufer mit eigenem MantisBT-Schlüssel (`MCP_HTTP_AUTH_MODE=mantis-key` oder ein `X-Mantis-Api-Key`-Header) nicht verfügbar – der Suchindex wird mit `MANTIS_API_KEY` aufgebaut und gilt je Serverinstanz gemeinsam. `search_issues`, `rebuild_search_index` und `get_search_index_status` liefern dann einen Fehler. Siehe [HTTP-Modus im README](../README.de.md#http-modus).
 
 ### Initialen Index aufbauen
 
@@ -1793,6 +1846,8 @@ Gibt die Anzahl der indizierten Issues, die Gesamtanzahl der Issues und den Zeit
 
 > **Veraltet:** `get_search_index_status` wird in 2.0.0 entfernt – stattdessen `get_metadata` (Feld `search_index`) wie oben gezeigt verwenden.
 
+> **Hinweis:** Bei einem eigenen MantisBT-Schlüssel des Aufrufers über HTTP lässt `get_metadata` `search_index` ganz weg (siehe den Hinweis am Anfang dieses Abschnitts).
+
 ---
 
 ### Nach Bedeutung suchen
@@ -1804,6 +1859,7 @@ Findet Issues, die einem natürlichsprachigen Suchbegriff semantisch ähnlich si
 **Parameter:**
 + `query` – Suchanfrage in natürlicher Sprache
 + `top_n` – _(optional)_ Anzahl zurückzugebender Ergebnisse; Standard 10
++ `created_after`, `created_before`, `updated_after`, `updated_before` – _(optional)_ ISO-8601-Zeitstempel (exklusiv); nur Issues, die in diesem Zeitraum erstellt oder aktualisiert wurden, werden zurückgegeben. Der Filter wird auf die `top_n` besten Treffer angewendet, es können also weniger Ergebnisse zurückkommen
 + `highlight` – _(optional)_ bei `true` werden keyword-basierte Ausschnitte je Ergebnis ergänzt; Standard `false`
 
 **Request:**
@@ -2315,7 +2371,7 @@ Version 7 deleted successfully.
 
 ### Projektkategorien anlegen und ändern
 
-Legt Kategorien an, benennt bestehende um oder deaktiviert sie und verknüpft Custom Fields mit dem Projekt – alles in einem Aufruf. Erfordert MantisBT 2.29 oder neuer und `manage_project_threshold`. Für globale Kategorien (»Alle Projekte«) `project_id: 0` verwenden.
+Legt Kategorien an, benennt bestehende um oder deaktiviert sie und verknüpft Custom Fields mit dem Projekt – alles in einem Aufruf. Erfordert MantisBT 2.29 oder neuer und `manage_project_threshold`; zum Verknüpfen von Custom Fields wird außerdem `custom_field_link_threshold` benötigt. Für globale Kategorien (»Alle Projekte«) `project_id: 0` verwenden.
 
 **Tool:** `update_project`
 
@@ -2357,7 +2413,7 @@ Legt Kategorien an, benennt bestehende um oder deaktiviert sie und verknüpft Cu
 
 ### Kategorien löschen und Custom Fields lösen
 
-Löscht Kategorien dauerhaft und löst Custom Fields von einem Projekt. Das Tool ist ausgeblendet, wenn der Server mit `MANTIS_DISABLE_DESTRUCTIVE=true` läuft.
+Löscht Kategorien dauerhaft und löst Custom Fields von einem Projekt. Erfordert MantisBT 2.29 oder neuer und `manage_project_threshold`; für Custom Fields wird außerdem `custom_field_link_threshold` benötigt. Das Tool ist ausgeblendet, wenn der Server mit `MANTIS_DISABLE_DESTRUCTIVE=true` läuft.
 
 **Tool:** `remove_project_items`
 
@@ -2423,7 +2479,7 @@ Gibt eine kompakte Übersicht aller gecachten Metadaten zurück: Gesamtzahl der 
 }
 ```
 
-Mit `MANTIS_SEARCH_ENABLED=true` enthält die Antwort zusätzlich einen `search_index`-Block:
+Mit `MANTIS_SEARCH_ENABLED=true` enthält die Antwort zusätzlich einen `search_index`-Block (auch bei `detail: "full"`). Er fehlt, wenn der Aufrufer über HTTP einen eigenen MantisBT-Schlüssel verwendet, weil der Suchindex je Serverinstanz gemeinsam genutzt wird:
 
 ```json
 {
@@ -2462,6 +2518,8 @@ Erzwingt einen Neu-Abruf aller Metadaten von MantisBT, bevor die Zusammenfassung
 ```
 
 **Response:** gleiche Struktur wie die Zusammenfassung oben, mit aktualisiertem `cached_at`.
+
+> **Veraltet:** `sync_metadata` wird in 2.0.0 entfernt – stattdessen `get_metadata` mit `refresh: true` wie oben gezeigt verwenden.
 
 ---
 
@@ -2534,7 +2592,7 @@ Gibt die Version dieses mantisbt-mcp-servers und der verbundenen MantisBT-Instal
 
 ```json
 {
-  "mcp_server": { "version": "1.18.0", "commit": "9ebef4c", "built_at": "2026-11-09T12:00:00.000Z" },
+  "mcp_server": { "version": "1.19.0", "commit": "9ebef4c", "built_at": "2026-11-09T12:00:00.000Z" },
   "mantis": {
     "installed_version": "2.27.0",
     "latest_version": "2.27.1",
@@ -2545,7 +2603,7 @@ Gibt die Version dieses mantisbt-mcp-servers und der verbundenen MantisBT-Instal
 
 Mögliche Werte für `status`: `up-to-date`, `update-available`, `newer-than-release`, `unknown`. Mit `check_latest: false` den GitHub-Vergleich überspringen.
 
-`mcp_server` beschreibt den laufenden Build, nicht die aktuelle `package.json`: `version` ist die Version, aus der gebaut wurde, `commit` der kurze Commit-Hash (mit `-dirty`, wenn es nicht committete Änderungen gab), `built_at` der Build-Zeitpunkt. Nur ein veröffentlichter Release meldet eine reine Versionsnummer; ein lokaler Build, `npm run dev` oder Code direkt aus `src/` meldet z. B. `1.18.0-dev`. Ohne Git fehlt `commit`; Code direkt aus `src/` hat weder `commit` noch `built_at`.
+`mcp_server` beschreibt den laufenden Build, nicht die aktuelle `package.json`: `version` ist die Version, aus der gebaut wurde, `commit` der kurze Commit-Hash (mit `-dirty`, wenn es nicht committete Änderungen gab), `built_at` der Build-Zeitpunkt. Nur ein veröffentlichter Release meldet eine reine Versionsnummer; ein lokaler Build, `npm run dev` oder Code direkt aus `src/` meldet z. B. `1.19.0-dev`. Ohne Git fehlt `commit`; Code direkt aus `src/` hat weder `commit` noch `built_at`.
 
 > **Veraltet:** `get_mcp_version` und `get_mantis_version` werden in 2.0.0 entfernt – stattdessen `get_version` wie oben gezeigt verwenden.
 
@@ -2577,6 +2635,8 @@ Gibt das Profil des Benutzers zurück, der dem konfigurierten API-Key zugeordnet
   "access_level": { "id": 55, "name": "developer" }
 }
 ```
+
+> **Veraltet:** `list_languages` wird in 2.0.0 entfernt – stattdessen `get_current_user` (Feld `language`) wie oben gezeigt verwenden.
 
 ---
 
@@ -2678,7 +2738,7 @@ Gibt gültige ID/Name-Paare für alle Issue-Enum-Felder zurück (Severity, Prior
 
 ```json
 {
-  "priorities": [
+  "priority": [
     { "id": 10, "name": "none" },
     { "id": 20, "name": "low" },
     { "id": 30, "name": "normal" },
@@ -2686,22 +2746,27 @@ Gibt gültige ID/Name-Paare für alle Issue-Enum-Felder zurück (Severity, Prior
     { "id": 50, "name": "urgent" },
     { "id": 60, "name": "immediate" }
   ],
-  "severities": [
+  "severity": [
     { "id": 10, "name": "feature" },
     { "id": 20, "name": "trivial" },
     { "id": 50, "name": "major" },
     { "id": 60, "name": "crash" }
   ],
-  "statuses": [
+  "status": [
     { "id": 10, "name": "new" },
     { "id": 50, "name": "assigned" },
     { "id": 80, "name": "resolved" },
     { "id": 90, "name": "closed" }
   ],
-  "resolutions": [
+  "resolution": [
     { "id": 10, "name": "open" },
     { "id": 20, "name": "fixed" },
     { "id": 60, "name": "duplicate" }
+  ],
+  "reproducibility": [
+    { "id": 10, "name": "always" },
+    { "id": 30, "name": "sometimes" },
+    { "id": 70, "name": "have not tried" }
   ]
 }
 ```
@@ -2812,7 +2877,7 @@ Listet alle Issues eines Projekts auf und erstellt einen Status-Report nach Schw
 **Pflichtargumente:**
 + `project_id` – numerische Projekt-ID
 
-**Ablauf:** Der Prompt liefert eine Nachricht, die den LLM anweist, `list_issues` für das Projekt aufzurufen und einen strukturierten Report zu erstellen: Anzahl offener Issues, Aufschlüsselung nach Schweregrad und eine Liste der kritischsten Einträge.
+**Ablauf:** Der Prompt liefert eine Nachricht, die den LLM anweist, `list_issues` für das Projekt aufzurufen und einen strukturierten Report zu erstellen: Anzahl offener Issues, Aufschlüsselung nach Schweregrad, Aufschlüsselung nach Bearbeiter und eine Liste der kritischsten oder am längsten offenen Einträge.
 
 **Beispielaufruf:**
 

@@ -12,7 +12,7 @@ Praktische Beispiele für die Interaktion mit MantisBT über Claude, sobald der 
 
 > »Welche Bugs sind mir aktuell zugewiesen?«
 
-> »Liste alle ungelösten Issues mit Priorität 'dringend' im Backend-Projekt.«
+> »Liste alle ungelösten Issues mit Priorität ›dringend‹ im Backend-Projekt.«
 
 > »Was ist der Status von Issue #1042?«
 
@@ -22,17 +22,21 @@ Praktische Beispiele für die Interaktion mit MantisBT über Claude, sobald der 
 
 > »Welche Issues im Webshop-Projekt blockieren das Release 2.4.0?«
 
+> »Welche gespeicherten Filter habe ich?«
+
+> »Zeige mir die Issues meines gespeicherten Filters ›Meine offenen Bugs‹.«
+
 ---
 
 ### Issues erstellen
 
-> »Erstelle einen Bug-Report: Auf der Checkout-Seite wird die Bestellung doppelt abgeschickt, wenn man zweimal auf 'Bestellen' klickt. Kategorie: Shop, Schweregrad: schwerwiegend.«
+> »Erstelle einen Bug-Report: Auf der Checkout-Seite wird die Bestellung doppelt abgeschickt, wenn man zweimal auf ›Bestellen‹ klickt. Kategorie: Shop, Schweregrad: schwerwiegend.«
 
 > »Öffne ein neues Issue im API-Projekt – der Token-Refresh-Endpoint gibt 500 zurück, wenn das Refresh-Token abgelaufen ist. Dem Backend-Team zuweisen.«
 
 > »Erstelle einen Feature-Request im Frontend-Projekt für einen Dunkelmodus in den Benutzereinstellungen. Niedrige Priorität, kein Fälligkeitsdatum.«
 
-> »Erstelle einen Bug im Backend-Projekt, Kategorie API, Titel 'Token-Refresh gibt 500 zurück bei abgelaufenem Token', und setze das Custom Field 'Kunde' auf 'ACME Corp'.«
+> »Erstelle einen Bug im Backend-Projekt, Kategorie API, Titel ›Token-Refresh gibt 500 zurück bei abgelaufenem Token‹, und setze das Custom Field ›Kunde‹ auf ›ACME Corp‹.«
 
 ---
 
@@ -42,11 +46,11 @@ Praktische Beispiele für die Interaktion mit MantisBT über Claude, sobald der 
 
 > »Weise Issue #887 an jdoe neu zu.«
 
-> »Ändere den Schweregrad von #1099 auf 'schwerwiegend' und füge eine Notiz hinzu: auf Produktion reproduziert.«
+> »Ändere den Schweregrad von #1099 auf ›schwerwiegend‹ und füge eine Notiz hinzu: auf Produktion reproduziert.«
 
 > »Löse Issue #1042 als behoben auf und füge im selben Schritt eine Notiz hinzu: in Release 2.4.1 auf Produktion ausgerollt.«
 
-> »Setze das Custom Field 'Ticket-Referenz' an Issue #887 auf 'EXT-4421'.«
+> »Setze das Custom Field ›Ticket-Referenz‹ an Issue #887 auf ›EXT-4421‹.«
 
 > »Setze die Fix-Version von Issues #901 und #902 auf 2.4.1.«
 
@@ -54,7 +58,10 @@ Praktische Beispiele für die Interaktion mit MantisBT über Claude, sobald der 
 
 > »Entferne jsmith aus den Beobachtern von Issue #887.«
 
-> »Verschiebe Issue #1042 ins Backend-Projekt und setze die Kategorie auf 'API'.«
+> »Verschiebe Issue #1042 ins Backend-Projekt und setze die Kategorie auf ›API‹.«
+> *(Erfordert MantisBT 2.29 oder neuer.)*
+
+> »Lösche Issue #1200 endgültig – es war nur ein Test.«
 
 ---
 
@@ -70,6 +77,8 @@ Praktische Beispiele für die Interaktion mit MantisBT über Claude, sobald der 
 
 > »Stelle Notiz #89 von Issue #1042 auf privat.«
 
+> »Lösche Notiz #90 von Issue #1042.«
+
 ---
 
 ### Anhänge
@@ -79,6 +88,7 @@ Praktische Beispiele für die Interaktion mit MantisBT über Claude, sobald der 
 > »Welche Dateien sind an Issue #930 angehängt?«
 
 > »Lösche den veralteten Screenshot aus Issue #930.«
+> *(Erfordert MantisBT 2.29 oder neuer.)*
 
 ---
 
@@ -91,13 +101,15 @@ Praktische Beispiele für die Interaktion mit MantisBT über Claude, sobald der 
 > »Issue #1100 blockiert #1101 – bitte diese Beziehung anlegen.« 
 > *(Richtung ist entscheidend: #1100 ist das blockierende Issue)*
 
+> »Entferne die Beziehung zwischen #1044 und #1042.«
+
 ---
 
 ### Tags
 
-> »Versehe Issue #1042 mit den Tags 'regression' und 'hotfix'.«
+> »Versehe Issue #1042 mit den Tags ›regression‹ und ›hotfix‹.«
 
-> »Entferne den Tag 'wontfix' von Issue #887.«
+> »Entferne den Tag ›wontfix‹ von Issue #887.«
 
 > »Welche Tags gibt es in dieser MantisBT-Instanz?«
 
@@ -113,19 +125,22 @@ Praktische Beispiele für die Interaktion mit MantisBT über Claude, sobald der 
 
 > »Wer sind die Mitglieder des API-Projekts?«
 
-> »Gibt es im Projekt 3 einen Benutzer namens 'schmidt'?«
+> »Gibt es im Projekt 3 einen Benutzer namens ›schmidt‹?«
 
-> »Finde alle Mitglieder des Webshop-Projekts, deren E-Mail '@example.com' enthält.«
+> »Finde alle Mitglieder des Webshop-Projekts, deren E-Mail ›@example.com‹ enthält.«
 
 > »Welche Versionen sind im Webshop-Projekt definiert?«
 
 > »Liste alle Kategorien im Backend-Projekt.«
 
-> »Lege im Backend-Projekt die Kategorie 'Zahlungen' an und setze jdoe als Standard-Bearbeiter.«
+> »Lege im Backend-Projekt die Kategorie ›Zahlungen‹ an und setze jdoe als Standard-Bearbeiter.«
+> *(Erfordert MantisBT 2.29 oder neuer.)*
 
-> »Deaktiviere die Kategorie 'Altlasten' in Projekt 12 und verknüpfe das Custom Field 'Kunde' mit dem Projekt.«
+> »Deaktiviere die Kategorie ›Altlasten‹ in Projekt 12 und verknüpfe das Custom Field ›Kunde‹ mit dem Projekt.«
+> *(Erfordert MantisBT 2.29 oder neuer.)*
 
-> »Lösche die ungenutzte Kategorie 'Test' aus Projekt 12.«
+> »Lösche die ungenutzte Kategorie ›Test‹ aus Projekt 12.«
+> *(Erfordert MantisBT 2.29 oder neuer.)*
 
 ---
 
@@ -147,6 +162,8 @@ Praktische Beispiele für die Interaktion mit MantisBT über Claude, sobald der 
 
 > »Welche Felder kann ich in einem select-Query verwenden, und welche Statuswerte gibt es?«
 
+> »In welche Status kann ein Issue in dieser Installation von ›new‹ aus wechseln?« *(liest den Status-Workflow mit `get_config`)*
+
 ---
 
 ### Triage und Auswertung
@@ -163,7 +180,7 @@ Praktische Beispiele für die Interaktion mit MantisBT über Claude, sobald der 
 
 > »Fasse die Notizen zu Issue #774 zusammen und schlage einen nächsten Schritt vor.«
 
-> »Liste alle Issues mit dem Tag 'regression' und fasse zusammen, was schiefgelaufen ist.«
+> »Liste alle Issues mit dem Tag ›regression‹ und fasse zusammen, was schiefgelaufen ist.«
 
 ---
 
@@ -173,7 +190,7 @@ Der Server enthält Prompt-Templates, die Claude durch strukturierte Arbeitsabl�
 
 ### Issues über Prompt-Templates anlegen
 
-> »Verwende den Prompt `create-bug-report` für das Safari-Login-Issue: Projekt 3, Kategorie UI, Titel 'Login-Button reagiert auf Mobile Safari nicht', Beschreibung 'Ein Tipp auf den Login-Button auf iPhone 14 / Safari 17 bewirkt nichts', Schritte: Login-Seite öffnen → Anmelden antippen → nichts passiert, Erwartet: Weiterleitung zum Dashboard, Tatsächlich: Formular bleibt geöffnet.«
+> »Verwende den Prompt `create-bug-report` für das Safari-Login-Issue: Projekt 3, Kategorie UI, Titel ›Login-Button reagiert auf Mobile Safari nicht‹, Beschreibung ›Ein Tipp auf den Login-Button auf iPhone 14 / Safari 17 bewirkt nichts‹, Schritte: Login-Seite öffnen → Anmelden antippen → nichts passiert, Erwartet: Weiterleitung zum Dashboard, Tatsächlich: Formular bleibt geöffnet.«
 
 > »Nutze `create-feature-request` für Projekt 5, Kategorie UX: Dunkelmodus-Schalter auf der Einstellungsseite hinzufügen.«
 
@@ -195,7 +212,7 @@ Die semantische Suche versteht die *Bedeutung* deiner Frage – nicht nur einzel
 
 > »Gibt es bereits ein Ticket wegen langsamer PDF-Generierung bei großen Rechnungen?«
 
-> »Suche nach Issues ähnlich wie: 'Die Benutzersitzung geht verloren, wenn man den Browser-Tab wechselt'.«
+> »Suche nach Issues ähnlich wie: ›Die Benutzersitzung geht verloren, wenn man den Browser-Tab wechselt‹.«
 
 ---
 
@@ -217,9 +234,9 @@ Die Suche berücksichtigt auch exakte Stichwörter, daher funktionieren Bezeichn
 
 > »Finde alle Issues zu `CVE-2026-1234`.«
 
-Wie Kennungen erkannt werden: [Cookbook – Nach einer Kennung suchen](cookbook.de.md#nach-einer-kennung-suchen).
-
 > »Finde Issues zum Fehler `ERR_CERT_DATE_INVALID`.«
+
+Wie Kennungen erkannt werden: [Cookbook – Nach einer Kennung suchen](cookbook.de.md#nach-einer-kennung-suchen).
 
 ---
 
@@ -229,7 +246,7 @@ Wie Kennungen erkannt werden: [Cookbook – Nach einer Kennung suchen](cookbook.
 
 > »Finde Issues zum Passwort-Reset-Ablauf und hebe die passenden Stellen hervor, damit ich die Ergebnisse schnell überfliegen kann.«
 
-> »Suche nach 'Rechnungsexport' und markiere die relevanten Ausschnitte in Titel und Beschreibung.«
+> »Suche nach ›Rechnungsexport‹ und markiere die relevanten Ausschnitte in Titel und Beschreibung.«
 
 Exakte Parameter und Response-Shape: [Cookbook – Suche mit Keyword-Highlights](cookbook.de.md#suche-mit-keyword-highlights).
 
@@ -237,9 +254,9 @@ Exakte Parameter und Response-Shape: [Cookbook – Suche mit Keyword-Highlights]
 
 ### Unscharfe / terminologieunabhängige Suche
 
-> »Finde Issues zu 'doppelten Einträgen' – sie könnten auch als 'zweimal angezeigt', 'doppelte Datensätze' oder 'Phantom-Zeilen' beschrieben sein.«
+> »Finde Issues zu ›doppelten Einträgen‹ – sie könnten auch als ›zweimal angezeigt‹, ›doppelte Datensätze‹ oder ›Phantom-Zeilen‹ beschrieben sein.«
 
-> »Suche nach authentifizierungsbezogenen Issues – die Berichte verwenden möglicherweise 'Login', 'Anmeldung', 'Token', 'Session' oder 'Auth'.«
+> »Suche nach authentifizierungsbezogenen Issues – die Berichte verwenden möglicherweise ›Login‹, ›Anmeldung‹, ›Token‹, ›Session‹ oder ›Auth‹.«
 
 ---
 
@@ -258,6 +275,14 @@ Exakte Parameter und Response-Shape: [Cookbook – Suche mit Keyword-Highlights]
 > »Gibt es bekannte Fallstricke beim Einrichten der Deployment-Pipeline?«
 
 > »Welche Issues beschreiben Probleme, die beim ersten Einrichten der Entwicklungsumgebung auftreten?«
+
+---
+
+### Index pflegen
+
+> »Baue den Suchindex komplett neu auf.«
+
+> »Aktualisiere den Suchindex nur für Projekt 3.«
 
 ---
 
