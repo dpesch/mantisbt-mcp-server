@@ -305,14 +305,16 @@ Ruft ein einzelnes Issue anhand seiner numerischen ID ab, inklusive Notizen, Anh
 **Tool:** `get_issue`
 
 **Parameter:**
-+ `id` – numerische Issue-ID
++ `issue_id` – numerische Issue-ID
 + `select` – _(optional)_ kommagetrennte Feldliste (server-seitige Projektion); reduziert die Antwortgröße bei großen Issues deutlich, z.B. `"id,summary,status,notes"`
+
+> **Veraltet:** `id` ist der frühere Name von `issue_id` – er funktioniert weiter, wird aber in 2.0.0 entfernt. Werden beide mit unterschiedlichen Werten angegeben, schlägt der Aufruf fehl.
 
 **Request:**
 
 ```json
 {
-  "id": 1042
+  "issue_id": 1042
 }
 ```
 
@@ -320,7 +322,7 @@ Kompakte Variante (nur die benötigten Felder):
 
 ```json
 {
-  "id": 1042,
+  "issue_id": 1042,
   "select": "id,summary,status,handler"
 }
 ```
@@ -359,14 +361,16 @@ Ruft bis zu 50 Issues in einem einzigen MCP-Aufruf ab. Die Anfragen laufen paral
 **Tool:** `get_issue`
 
 **Parameter:**
-+ `ids` – Array numerischer Issue-IDs (1–50)
++ `issue_ids` – Array numerischer Issue-IDs (1–50)
 + `select` – _(optional)_ kommagetrennte Feldliste
+
+> **Veraltet:** `ids` ist der frühere Name von `issue_ids` – er funktioniert weiter, wird aber in 2.0.0 entfernt.
 
 **Request:**
 
 ```json
 {
-  "ids": [1042, 1041, 9999]
+  "issue_ids": [1042, 1041, 9999]
 }
 ```
 
@@ -397,7 +401,7 @@ Ruft bis zu 50 Issues in einem einzigen MCP-Aufruf ab. Die Anfragen laufen paral
 
 > **Hinweis:** `null`-Einträge zeigen IDs an, die nicht gefunden oder nicht zugänglich waren. `failed` gibt an, wie viele IDs nicht abgerufen werden konnten.
 
-> **Veraltet:** `get_issues` bietet dieselbe Funktion, ist aber veraltet – stattdessen `get_issue` mit `ids` wie oben gezeigt verwenden; `get_issues` wird in 2.0.0 entfernt.
+> **Veraltet:** `get_issues` bietet dieselbe Funktion, ist aber veraltet – stattdessen `get_issue` mit `issue_ids` wie oben gezeigt verwenden; `get_issues` wird in 2.0.0 entfernt.
 
 ---
 
@@ -761,9 +765,11 @@ Löst ein Issue auf und schließt es. **Immer beide Felder** `status` und `resol
 **Tool:** `update_issue`
 
 **Parameter:**
-+ `id` – numerische Issue-ID
++ `issue_id` – numerische Issue-ID
 + `fields.status` – Status-Objekt mit Name
 + `fields.resolution` – Auflösungs-Objekt mit ID
+
+> **Veraltet:** `id` ist der frühere Name von `issue_id` – er funktioniert weiter, wird aber in 2.0.0 entfernt. Ohne Issue-ID schlägt der Aufruf mit `Pass "issue_id" (the numeric issue ID).` fehl.
 
 > **Hinweis:** Alle Enum-Felder (`status`, `priority`, `severity`, `resolution`, `reproducibility`) akzeptieren kanonische englische Namen, lokalisierte Namen oder numerische IDs. Der Server löst Namen automatisch zu IDs auf – dadurch ist die Übergabe sprachunabhängig.
 
@@ -771,7 +777,7 @@ Löst ein Issue auf und schließt es. **Immer beide Felder** `status` und `resol
 
 ```json
 {
-  "id": 1042,
+  "issue_id": 1042,
   "fields": {
     "status": { "name": "resolved" },
     "resolution": { "id": 20 }
@@ -805,7 +811,7 @@ Löst ein Issue auf und schließt es. **Immer beide Felder** `status` und `resol
 **Tool:** `update_issue`
 
 **Parameter:**
-+ `id` – numerische Issue-ID
++ `issue_id` – numerische Issue-ID
 + `fields` – zu ändernde Felder
 + `note` – Notiztext, der nach erfolgreichem Update angehängt wird
 + `note_view_state` – _(optional)_ `"public"` (Standard) oder `"private"`
@@ -814,7 +820,7 @@ Löst ein Issue auf und schließt es. **Immer beide Felder** `status` und `resol
 
 ```json
 {
-  "id": 1042,
+  "issue_id": 1042,
   "fields": {
     "status": { "name": "resolved" },
     "resolution": { "id": 20 }
@@ -842,7 +848,7 @@ Standardmäßig geben `update_issue` und `create_issue` das ganze Issue zurück,
 
 ```json
 {
-  "id": 1042,
+  "issue_id": 1042,
   "fields": {
     "status": { "name": "resolved" },
     "resolution": { "id": 20 }
@@ -880,7 +886,7 @@ Schreibt Custom-Field-Werte beim Anlegen oder Aktualisieren. Dasselbe `custom_fi
 
 ```json
 {
-  "id": 1042,
+  "issue_id": 1042,
   "fields": {
     "custom_fields": [
       { "field": { "name": "Kunde" }, "value": "ACME Corp" },
@@ -901,14 +907,14 @@ Schreibt Custom-Field-Werte beim Anlegen oder Aktualisieren. Dasselbe `custom_fi
 **Tool:** `update_issue`
 
 **Parameter:**
-+ `id` – numerische Issue-ID
++ `issue_id` – numerische Issue-ID
 + `fields.handler` – Benutzer-Referenz: `{ "name": "<Benutzername>" }` oder `{ "id": <user_id> }`
 
 **Request:**
 
 ```json
 {
-  "id": 1042,
+  "issue_id": 1042,
   "fields": {
     "handler": { "name": "jdoe" }
   }
@@ -937,14 +943,14 @@ Setzt das Feld `fixed_in_version` eines Issues.
 **Tool:** `update_issue`
 
 **Parameter:**
-+ `id` – numerische Issue-ID
++ `issue_id` – numerische Issue-ID
 + `fields.fixed_in_version` – Versions-Referenz: `{ "name": "<Versionsname>" }` oder `{ "id": <version_id> }`
 
 **Request:**
 
 ```json
 {
-  "id": 1042,
+  "issue_id": 1042,
   "fields": {
     "fixed_in_version": { "name": "2.1.0" }
   }
@@ -974,7 +980,7 @@ Verschiebt ein Issue in ein anderes Projekt und setzt im selben Aufruf eine Kate
 **Tool:** `update_issue`
 
 **Parameter:**
-+ `id` – numerische Issue-ID
++ `issue_id` – numerische Issue-ID
 + `move_to_project` – Zielprojekt als `{ "id": <project_id> }` oder `{ "name": "<Projektname>" }`
 + `fields` – _(optional)_ Felder, die nach dem Verschieben geändert werden, z. B. Kategorie oder Version des Zielprojekts
 + `note` – _(optional)_ Notiz, die nach dem Verschieben angehängt wird
@@ -983,7 +989,7 @@ Verschiebt ein Issue in ein anderes Projekt und setzt im selben Aufruf eine Kate
 
 ```json
 {
-  "id": 1042,
+  "issue_id": 1042,
   "move_to_project": { "id": 12 },
   "fields": { "category": { "name": "Backend" } },
   "note": "Gehört ins Backend-Projekt.",
@@ -1020,14 +1026,14 @@ Ruft nur die Notizen eines Issues über serverseitige Feldprojektion ab. Dies is
 **Tool:** `get_issue`
 
 **Parameter:**
-+ `id` – numerische Issue-ID
++ `issue_id` – numerische Issue-ID
 + `select` – `"id,notes"` (`id` einschließen, damit `view_url` auch bei Projektionen immer gesetzt wird)
 
 **Request:**
 
 ```json
 {
-  "id": 1042,
+  "issue_id": 1042,
   "select": "id,notes"
 }
 ```
@@ -1162,14 +1168,14 @@ Bearbeitet Text und/oder Sichtbarkeit einer bestehenden Notiz über `update_issu
 **Tool:** `update_issue`
 
 **Parameter:**
-+ `id` – numerische Issue-ID
++ `issue_id` – numerische Issue-ID
 + `fields.notes` – Array von Notiz-Änderungen: `{ id, text?, view_state? }`; ein weggelassenes `view_state` behält die aktuelle Sichtbarkeit der Notiz
 
 **Request:** _(nur Text ändern)_
 
 ```json
 {
-  "id": 1042,
+  "issue_id": 1042,
   "fields": {
     "notes": [
       { "id": 88, "text": "Auf Version 2.0.4 reproduziert – Null-Check in der Auth-Middleware fehlt." }
@@ -1285,14 +1291,14 @@ Gibt alle Dateianhänge eines Issues über serverseitige Feldprojektion zurück.
 **Tool:** `get_issue`
 
 **Parameter:**
-+ `id` – numerische Issue-ID
++ `issue_id` – numerische Issue-ID
 + `select` – `"id,attachments"`
 
 **Request:**
 
 ```json
 {
-  "id": 1042,
+  "issue_id": 1042,
   "select": "id,attachments"
 }
 ```
@@ -1471,7 +1477,7 @@ Entfernt eine Verknüpfung von einem Issue.
 
 ```json
 {
-  "id": 1042
+  "issue_id": 1042
 }
 ```
 
@@ -1560,7 +1566,7 @@ Entfernt einen Tag von einem Issue. Erfordert die numerische Tag-ID.
 
 ```json
 {
-  "id": 1042
+  "issue_id": 1042
 }
 ```
 
@@ -1615,7 +1621,7 @@ Fügt Beobachter (Monitore) eines Issues hinzu und/oder entfernt sie in einem ei
 **Tool:** `update_issue`
 
 **Parameter:**
-+ `id` – numerische Issue-ID
++ `issue_id` – numerische Issue-ID
 + `add_monitors` – _(optional)_ Array von MantisBT-Login-Namen, die als Beobachter eingetragen werden sollen
 + `remove_monitors` – _(optional)_ Array von MantisBT-Login-Namen, die aus den Beobachtern entfernt werden sollen; Namen, die das Issue nicht beobachten, werden still übergangen
 + Ein Name in beiden Arrays wird abgelehnt.
@@ -1624,7 +1630,7 @@ Fügt Beobachter (Monitore) eines Issues hinzu und/oder entfernt sie in einem ei
 
 ```json
 {
-  "id": 1042,
+  "issue_id": 1042,
   "add_monitors": ["jsmith"]
 }
 ```
@@ -1646,7 +1652,7 @@ Fügt Beobachter (Monitore) eines Issues hinzu und/oder entfernt sie in einem ei
 
 ```json
 {
-  "id": 1042,
+  "issue_id": 1042,
   "remove_monitors": ["jsmith"]
 }
 ```
@@ -2900,13 +2906,15 @@ Löscht ein MantisBT-Issue dauerhaft. Diese Aktion kann nicht rückgängig gemac
 **Tool:** `delete_issue`
 
 **Parameter:**
-+ `id` – numerische Issue-ID
++ `issue_id` – numerische Issue-ID
+
+> **Veraltet:** `id` ist der frühere Name von `issue_id` – er funktioniert weiter, wird aber in 2.0.0 entfernt. Ohne Issue-ID schlägt der Aufruf mit `Pass "issue_id" (the numeric issue ID).` fehl.
 
 **Request:**
 
 ```json
 {
-  "id": 42
+  "issue_id": 42
 }
 ```
 

@@ -305,14 +305,16 @@ Retrieves a single issue by its numeric ID including notes, attachments, tags, a
 **Tool:** `get_issue`
 
 **Parameters:**
-+ `id` — numeric issue ID
++ `issue_id` — numeric issue ID
 + `select` — _(optional)_ comma-separated field list (server-side projection); significantly reduces response size for large issues, e.g. `"id,summary,status,notes"`
+
+> **Deprecated:** `id` is the former name of `issue_id` — it still works but will be removed in 2.0.0. If both are given with different values, the call fails.
 
 **Request:**
 
 ```json
 {
-  "id": 1042
+  "issue_id": 1042
 }
 ```
 
@@ -320,7 +322,7 @@ Compact variant (only the fields you need):
 
 ```json
 {
-  "id": 1042,
+  "issue_id": 1042,
   "select": "id,summary,status,handler"
 }
 ```
@@ -359,14 +361,16 @@ Fetches up to 50 issues in a single MCP call. Requests run in parallel (max 5 co
 **Tool:** `get_issue`
 
 **Parameters:**
-+ `ids` — array of numeric issue IDs (1–50)
++ `issue_ids` — array of numeric issue IDs (1–50)
 + `select` — _(optional)_ comma-separated field list
+
+> **Deprecated:** `ids` is the former name of `issue_ids` — it still works but will be removed in 2.0.0.
 
 **Request:**
 
 ```json
 {
-  "ids": [1042, 1041, 9999]
+  "issue_ids": [1042, 1041, 9999]
 }
 ```
 
@@ -397,7 +401,7 @@ Fetches up to 50 issues in a single MCP call. Requests run in parallel (max 5 co
 
 > **Note:** `null` entries indicate IDs that were not found or could not be accessed. Check `failed` to see how many IDs could not be retrieved.
 
-> **Deprecated:** `get_issues` provides the same functionality but is deprecated — use `get_issue` with `ids` as shown above; `get_issues` will be removed in 2.0.0.
+> **Deprecated:** `get_issues` provides the same functionality but is deprecated — use `get_issue` with `issue_ids` as shown above; `get_issues` will be removed in 2.0.0.
 
 ---
 
@@ -761,9 +765,11 @@ Resolves and closes an issue. Always set **both** `status` and `resolution` — 
 **Tool:** `update_issue`
 
 **Parameters:**
-+ `id` — numeric issue ID
++ `issue_id` — numeric issue ID
 + `fields.status` — status object with name
 + `fields.resolution` — resolution object with id
+
+> **Deprecated:** `id` is the former name of `issue_id` — it still works but will be removed in 2.0.0. Without an issue ID the call fails with `Pass "issue_id" (the numeric issue ID).`
 
 > **Note:** All enum fields (`status`, `priority`, `severity`, `resolution`, `reproducibility`) accept the canonical English name, a localized name, or a numeric `id`. The server resolves names to IDs automatically — IDs are always sent to the API, ensuring language-independence.
 
@@ -771,7 +777,7 @@ Resolves and closes an issue. Always set **both** `status` and `resolution` — 
 
 ```json
 {
-  "id": 1042,
+  "issue_id": 1042,
   "fields": {
     "status": { "name": "resolved" },
     "resolution": { "id": 20 }
@@ -805,7 +811,7 @@ Changes the status and appends a note explaining the change — in one `update_i
 **Tool:** `update_issue`
 
 **Parameters:**
-+ `id` — numeric issue ID
++ `issue_id` — numeric issue ID
 + `fields` — fields to change
 + `note` — note text appended after a successful update
 + `note_view_state` — _(optional)_ `"public"` (default) or `"private"`
@@ -814,7 +820,7 @@ Changes the status and appends a note explaining the change — in one `update_i
 
 ```json
 {
-  "id": 1042,
+  "issue_id": 1042,
   "fields": {
     "status": { "name": "resolved" },
     "resolution": { "id": 20 }
@@ -842,7 +848,7 @@ By default `update_issue` and `create_issue` return the whole issue, including d
 
 ```json
 {
-  "id": 1042,
+  "issue_id": 1042,
   "fields": {
     "status": { "name": "resolved" },
     "resolution": { "id": 20 }
@@ -880,7 +886,7 @@ Writes custom field values on create or update. The same `custom_fields` format 
 
 ```json
 {
-  "id": 1042,
+  "issue_id": 1042,
   "fields": {
     "custom_fields": [
       { "field": { "name": "Customer" }, "value": "ACME Corp" },
@@ -901,14 +907,14 @@ Changes the handler (assignee) of an existing issue.
 **Tool:** `update_issue`
 
 **Parameters:**
-+ `id` — numeric issue ID
++ `issue_id` — numeric issue ID
 + `fields.handler` — user reference: `{ "name": "<username>" }` or `{ "id": <user_id> }`
 
 **Request:**
 
 ```json
 {
-  "id": 1042,
+  "issue_id": 1042,
   "fields": {
     "handler": { "name": "jdoe" }
   }
@@ -937,14 +943,14 @@ Sets the `fixed_in_version` field on an issue.
 **Tool:** `update_issue`
 
 **Parameters:**
-+ `id` — numeric issue ID
++ `issue_id` — numeric issue ID
 + `fields.fixed_in_version` — version reference: `{ "name": "<version name>" }` or `{ "id": <version_id> }`
 
 **Request:**
 
 ```json
 {
-  "id": 1042,
+  "issue_id": 1042,
   "fields": {
     "fixed_in_version": { "name": "2.1.0" }
   }
@@ -974,7 +980,7 @@ Moves an issue to another project and sets a category of the target project in t
 **Tool:** `update_issue`
 
 **Parameters:**
-+ `id` — numeric issue ID
++ `issue_id` — numeric issue ID
 + `move_to_project` — target project as `{ "id": <project_id> }` or `{ "name": "<project name>" }`
 + `fields` — _(optional)_ fields to change after the move, e.g. a category or version of the target project
 + `note` — _(optional)_ note added after the move
@@ -983,7 +989,7 @@ Moves an issue to another project and sets a category of the target project in t
 
 ```json
 {
-  "id": 1042,
+  "issue_id": 1042,
   "move_to_project": { "id": 12 },
   "fields": { "category": { "name": "Backend" } },
   "note": "Belongs to the backend project.",
@@ -1020,14 +1026,14 @@ Retrieves only the notes of an issue using server-side field projection. This is
 **Tool:** `get_issue`
 
 **Parameters:**
-+ `id` — numeric issue ID
++ `issue_id` — numeric issue ID
 + `select` — `"id,notes"` (include `id` so `view_url` is always set even when the projection omits it)
 
 **Request:**
 
 ```json
 {
-  "id": 1042,
+  "issue_id": 1042,
   "select": "id,notes"
 }
 ```
@@ -1162,14 +1168,14 @@ Edits the text and/or visibility of an existing note via `update_issue`. The not
 **Tool:** `update_issue`
 
 **Parameters:**
-+ `id` — numeric issue ID
++ `issue_id` — numeric issue ID
 + `fields.notes` — array of note edits: `{ id, text?, view_state? }`; omitting `view_state` keeps the note's current visibility
 
 **Request:** _(text-only edit)_
 
 ```json
 {
-  "id": 1042,
+  "issue_id": 1042,
   "fields": {
     "notes": [
       { "id": 88, "text": "Reproduced on version 2.0.4 — auth middleware is missing a null check." }
@@ -1285,14 +1291,14 @@ Returns all file attachments for an issue using server-side field projection. Ea
 **Tool:** `get_issue`
 
 **Parameters:**
-+ `id` — numeric issue ID
++ `issue_id` — numeric issue ID
 + `select` — `"id,attachments"`
 
 **Request:**
 
 ```json
 {
-  "id": 1042,
+  "issue_id": 1042,
   "select": "id,attachments"
 }
 ```
@@ -1471,7 +1477,7 @@ Removes a relationship from an issue.
 
 ```json
 {
-  "id": 1042
+  "issue_id": 1042
 }
 ```
 
@@ -1560,7 +1566,7 @@ Removes a tag from an issue. Requires the numeric tag ID.
 
 ```json
 {
-  "id": 1042
+  "issue_id": 1042
 }
 ```
 
@@ -1615,7 +1621,7 @@ Adds and/or removes watchers (monitors) of an issue in a single `update_issue` c
 **Tool:** `update_issue`
 
 **Parameters:**
-+ `id` — numeric issue ID
++ `issue_id` — numeric issue ID
 + `add_monitors` — _(optional)_ array of MantisBT login names to add as watchers
 + `remove_monitors` — _(optional)_ array of MantisBT login names to remove from watchers; names not currently watching are silently skipped
 + A user listed in both arrays is rejected.
@@ -1624,7 +1630,7 @@ Adds and/or removes watchers (monitors) of an issue in a single `update_issue` c
 
 ```json
 {
-  "id": 1042,
+  "issue_id": 1042,
   "add_monitors": ["jsmith"]
 }
 ```
@@ -1646,7 +1652,7 @@ Adds and/or removes watchers (monitors) of an issue in a single `update_issue` c
 
 ```json
 {
-  "id": 1042,
+  "issue_id": 1042,
   "remove_monitors": ["jsmith"]
 }
 ```
@@ -2900,13 +2906,15 @@ Permanently deletes a MantisBT issue. This action cannot be undone.
 **Tool:** `delete_issue`
 
 **Parameters:**
-+ `id` — numeric issue ID
++ `issue_id` — numeric issue ID
+
+> **Deprecated:** `id` is the former name of `issue_id` — it still works but will be removed in 2.0.0. Without an issue ID the call fails with `Pass "issue_id" (the numeric issue ID).`
 
 **Request:**
 
 ```json
 {
-  "id": 42
+  "issue_id": 42
 }
 ```
 

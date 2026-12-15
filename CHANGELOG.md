@@ -9,6 +9,14 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
++ `get_issue`, `update_issue` and `delete_issue` take the issue ID as `issue_id` (`get_issue` also `issue_ids` for several issues), like every other tool that names its top-level IDs `<entity>_id` (#9011). Without an ID, `update_issue` and `delete_issue` now answer `Pass "issue_id" (the numeric issue ID).` instead of the confusing `expected number, received NaN at id`. If a new name and its deprecated alias are both given with different values, the call fails with a message naming the one to pass. Responses are unchanged.
+
+### Deprecated
+
++ `id` and `ids` in `get_issue` and `id` in `update_issue` and `delete_issue` — use `issue_id` / `issue_ids` instead; they still work and will be removed in 2.0.0 (#9011). The deprecated `get_issues` now points to `get_issue` with `issue_ids`.
+
 ---
 
 ## [1.19.1] – 2026-11-30

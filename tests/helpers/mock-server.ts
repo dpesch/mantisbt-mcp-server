@@ -146,6 +146,10 @@ export class MockMcpServer {
     return this.descriptions.get(name);
   }
 
+  toolSchema(name: string): z.ZodTypeAny | undefined {
+    return this.schemas.get(name);
+  }
+
   hasToolRegistered(name: string): boolean {
     return this.handlers.has(name);
   }

@@ -26,7 +26,7 @@ describe('deprecated read tools (#8497)', () => {
   registerProjectTools(mockServer as never, client, cache);
 
   it.each([
-    ['get_issues', 'get_issue with ids'],
+    ['get_issues', 'get_issue with issue_ids'],
     ['list_notes', 'get_issue with select: "notes"'],
     ['list_issue_files', 'get_issue with select: "attachments"'],
     ['get_project_categories', 'get_project with include: ["categories"]'],

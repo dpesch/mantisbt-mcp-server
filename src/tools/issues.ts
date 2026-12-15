@@ -45,6 +45,34 @@ const customFieldEntry = z.object({
   value: z.coerce.string().describe('Field value as string'),
 });
 
+function errorResult(msg: string) {
+  return { content: [{ type: 'text' as const, text: errorText(msg) }], isError: true as const };
+}
+
+// Top-level IDs carry the entity name (issue_id like project_id, note_id, …);
+// get_issue, update_issue and delete_issue still accept their former id / ids
+// until REMOVAL_VERSION (#9011). Then issue_id becomes required again in
+// update_issue and delete_issue.
+const issueIdSchema = z.coerce.number().int().positive();
+const deprecatedIssueParam = (param: 'id' | 'ids') => deprecationNote(param, `issue_${param}`);
+
+type Resolved<T> = { value: T } | { error: string };
+
+/** Value of a parameter or of its deprecated alias; both only with the same value. */
+function pickParam<T>(name: string, value: T | undefined, alias: string, aliasValue: T | undefined): Resolved<T | undefined> {
+  if (value !== undefined && aliasValue !== undefined && JSON.stringify(value) !== JSON.stringify(aliasValue)) {
+    return { error: `Pass only "${name}" — its deprecated alias "${alias}" holds a different value.` };
+  }
+  return { value: value ?? aliasValue };
+}
+
+/** The issue ID of update_issue / delete_issue from issue_id or the deprecated id. */
+function requireIssueId(issueId: number | undefined, id: number | undefined): Resolved<number> {
+  const picked = pickParam('issue_id', issueId, 'id', id);
+  if ('error' in picked) return picked;
+  return picked.value === undefined ? { error: 'Pass "issue_id" (the numeric issue ID).' } : { value: picked.value };
+}
+
 const GET_ISSUES_CONCURRENCY = 5;
 
 const GROUP_BY_FIELDS = ['status', 'handler', 'priority', 'category'] as const;
@@ -315,15 +343,17 @@ export function registerIssueTools(
     'get_issue',
     {
       title: 'Get Issue',
-      description: `Retrieve one MantisBT issue by "id", or several by "ids" (1–50). Pass exactly one of the two.
+      description: `Retrieve one MantisBT issue by "issue_id", or several by "issue_ids" (1–50). Pass exactly one of the two.
 
-With "id": returns the issue with all fields including notes (each with view_url), attachments and relationships, unless "select" is given.
-With "ids": returns { issues, requested, found, failed } — requests run in parallel (max 5 concurrent); missing or inaccessible IDs give null at their position instead of failing the call.
+With "issue_id": returns the issue with all fields including notes (each with view_url), attachments and relationships, unless "select" is given.
+With "issue_ids": returns { issues, requested, found, failed } — requests run in parallel (max 5 concurrent); missing or inaccessible IDs give null at their position instead of failing the call.
 
 Use "select" to fetch only some fields, e.g. select: "notes" for just the notes or select: "attachments" for just the file attachments of an issue.`,
       inputSchema: z.object({
-        id: z.coerce.number().int().positive().optional().describe('Numeric issue ID (use either id or ids)'),
-        ids: z.array(z.coerce.number().int().positive()).min(1).max(50).optional().describe('Several issue IDs (1–50) to fetch in one call (use either id or ids)'),
+        issue_id: issueIdSchema.optional().describe('Numeric issue ID (use either issue_id or issue_ids)'),
+        issue_ids: z.array(issueIdSchema).min(1).max(50).optional().describe('Several issue IDs (1–50) to fetch in one call (use either issue_id or issue_ids)'),
+        id: issueIdSchema.optional().describe(deprecatedIssueParam('id')),
+        ids: z.array(issueIdSchema).min(1).max(50).optional().describe(deprecatedIssueParam('ids')),
         select: z.string().optional().describe('Comma-separated list of fields to include in the response (server-side projection, same as list_issues). Significantly reduces response size. Example: "id,summary,status,notes"'),
       }),
       annotations: {
@@ -332,15 +362,21 @@ Use "select" to fetch only some fields, e.g. select: "notes" for just the notes 
         idempotentHint: true,
       },
     },
-    async ({ id, ids, select }) => {
-      if ((id === undefined) === (ids === undefined)) {
-        return { content: [{ type: 'text', text: errorText('Pass exactly one of "id" or "ids".') }], isError: true };
+    async ({ issue_id, issue_ids, id, ids, select }) => {
+      const single = pickParam('issue_id', issue_id, 'id', id);
+      if ('error' in single) return errorResult(single.error);
+      const several = pickParam('issue_ids', issue_ids, 'ids', ids);
+      if ('error' in several) return errorResult(several.error);
+      const issueId = single.value;
+      const issueIds = several.value;
+      if ((issueId === undefined) === (issueIds === undefined)) {
+        return errorResult('Pass exactly one of "issue_id" or "issue_ids".');
       }
-      if (ids) {
-        return { content: [{ type: 'text', text: JSON.stringify(await fetchIssuesByIds(ids, select), null, 2) }] };
+      if (issueIds) {
+        return { content: [{ type: 'text', text: JSON.stringify(await fetchIssuesByIds(issueIds, select), null, 2) }] };
       }
       try {
-        return { content: [{ type: 'text', text: JSON.stringify(await fetchIssue(id!, select), null, 2) }] };
+        return { content: [{ type: 'text', text: JSON.stringify(await fetchIssue(issueId!, select), null, 2) }] };
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
         return { content: [{ type: 'text', text: errorText(msg) }], isError: true };
@@ -357,7 +393,7 @@ Use "select" to fetch only some fields, e.g. select: "notes" for just the notes 
     {
       title: 'Get Multiple Issues',
       description:
-        `${deprecationNote('get_issues', 'get_issue with ids')}\n\n` +
+        `${deprecationNote('get_issues', 'get_issue with issue_ids')}\n\n` +
         'Retrieve multiple MantisBT issues by their numeric IDs in a single MCP call. ' +
         'Requests run in parallel (max 5 concurrent). ' +
         'Missing or inaccessible IDs return null at their array position — ' +
@@ -678,7 +714,8 @@ The response is the updated issue. With response: "short" it holds only id, summ
 
 Steps run in order: move, fields, monitors, note. If the move fails, no other step runs. Once one step succeeded, a later failure is reported inline ("fields_error" when the fields could not be changed after a move, "notes_error" when a note edit was not applied, "monitors_error", "note_error") instead of failing the call — do not retry the steps that went through. Only if every requested step failed is the call an error.`,
       inputSchema: z.object({
-        id: z.coerce.number().int().positive().describe('Numeric issue ID to update'),
+        issue_id: issueIdSchema.optional().describe('Numeric issue ID to update (required)'),
+        id: issueIdSchema.optional().describe(deprecatedIssueParam('id')),
         move_to_project: z.preprocess(coerceJson, ref.optional()).describe('Move the issue to this project before any other step: { id } or { name }. Requires MantisBT 2.29 or newer. Use list_projects to find project IDs.'),
         add_monitors: z.array(z.string().min(1)).min(1).optional().describe('MantisBT login names to add as monitors (watchers) of the issue'),
         remove_monitors: z.array(z.string().min(1)).min(1).optional().describe('MantisBT login names to remove from the monitors of the issue; names that are not monitoring are ignored. Rejected when the server runs with MANTIS_DISABLE_DESTRUCTIVE=true'),
@@ -715,7 +752,10 @@ Steps run in order: move, fields, monitors, note. If the move fails, no other st
         idempotentHint: false,
       },
     },
-    async ({ id, move_to_project, fields, dry_run, note, note_view_state, add_monitors, remove_monitors, response: responseMode }) => {
+    async ({ issue_id, id: legacyId, move_to_project, fields, dry_run, note, note_view_state, add_monitors, remove_monitors, response: responseMode }) => {
+      const resolved = requireIssueId(issue_id, legacyId);
+      if ('error' in resolved) return errorResult(resolved.error);
+      const id = resolved.value;
       const fieldChanges = fields ?? {};
       const hasFields = Object.keys(fieldChanges).length > 0;
       const hasMonitorChanges = add_monitors !== undefined || remove_monitors !== undefined;
@@ -835,7 +875,8 @@ Steps run in order: move, fields, monitors, note. If the move fails, no other st
       title: 'Delete Issue',
       description: 'Permanently delete a MantisBT issue. This action is irreversible.',
       inputSchema: z.object({
-        id: z.coerce.number().int().positive().describe('Numeric issue ID to delete'),
+        issue_id: issueIdSchema.optional().describe('Numeric issue ID to delete (required)'),
+        id: issueIdSchema.optional().describe(deprecatedIssueParam('id')),
       }),
       annotations: {
         readOnlyHint: false,
@@ -843,7 +884,10 @@ Steps run in order: move, fields, monitors, note. If the move fails, no other st
         idempotentHint: true,
       },
     },
-    async ({ id }) => {
+    async ({ issue_id, id: legacyId }) => {
+      const resolved = requireIssueId(issue_id, legacyId);
+      if ('error' in resolved) return errorResult(resolved.error);
+      const id = resolved.value;
       try {
         await client.delete<unknown>(`issues/${id}`);
         return {

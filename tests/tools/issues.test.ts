@@ -202,6 +202,139 @@ describe('get_issue – ids', () => {
 });
 
 // ---------------------------------------------------------------------------
+// issue_id / issue_ids with the deprecated id / ids (#9011)
+// ---------------------------------------------------------------------------
+
+describe('issue_id and the deprecated id / ids (#9011)', () => {
+  const issueResponse = () => makeResponse(200, JSON.stringify({ issues: [{ id: 42, summary: 'A' }] }));
+
+  describe('get_issue', () => {
+    it.each([
+      ['issue_id', { issue_id: 42 }],
+      ['id', { id: 42 }],
+      ['issue_id and id with the same value', { issue_id: 42, id: 42 }],
+    ])('fetches the issue with %s', async (_label, args) => {
+      vi.mocked(fetch).mockResolvedValueOnce(issueResponse());
+
+      const result = await mockServer.callTool('get_issue', args, { validate: true });
+
+      expect(result.isError).toBeUndefined();
+      expect(fetchCall(0).url).toContain('issues/42');
+    });
+
+    it.each([
+      ['issue_ids', { issue_ids: [42, 43] }],
+      ['ids', { ids: [42, 43] }],
+      ['issue_ids and ids with the same values', { issue_ids: [42, 43], ids: [42, 43] }],
+    ])('fetches several issues with %s', async (_label, args) => {
+      vi.mocked(fetch).mockResolvedValue(issueResponse());
+
+      const result = await mockServer.callTool('get_issue', args, { validate: true });
+
+      expect(result.isError).toBeUndefined();
+      expect(JSON.parse(result.content[0]!.text)).toMatchObject({ requested: 2 });
+    });
+
+    const exactlyOne = 'Pass exactly one of "issue_id" or "issue_ids"';
+    it.each([
+      ['id differing from issue_id', { issue_id: 42, id: 43 }, 'Pass only "issue_id"'],
+      ['ids differing from issue_ids', { issue_ids: [42], ids: [43] }, 'Pass only "issue_ids"'],
+      ['no ID', {}, exactlyOne],
+      ['issue_id and issue_ids', { issue_id: 42, issue_ids: [43] }, exactlyOne],
+      ['issue_id and ids', { issue_id: 42, ids: [43] }, exactlyOne],
+      ['id and issue_ids', { id: 42, issue_ids: [43] }, exactlyOne],
+    ])('rejects %s, naming only the new parameters', async (_label, args, expected) => {
+      const result = await mockServer.callTool('get_issue', args, { validate: true });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0]!.text).toContain(expected);
+      expect(vi.mocked(fetch)).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('update_issue', () => {
+    it.each([
+      ['issue_id', { issue_id: 42 }],
+      ['id', { id: 42 }],
+      ['issue_id and id with the same value', { issue_id: 42, id: 42 }],
+    ])('updates the issue with %s', async (_label, args) => {
+      const result = await mockServer.callTool(
+        'update_issue',
+        { ...args, dry_run: true, fields: { summary: 'New' } },
+        { validate: true },
+      );
+
+      expect(result.isError).toBeUndefined();
+      expect(JSON.parse(result.content[0]!.text)).toMatchObject({ dry_run: true, id: 42 });
+    });
+
+    it('rejects a deprecated id that differs from issue_id', async () => {
+      const result = await mockServer.callTool(
+        'update_issue',
+        { issue_id: 42, id: 43, fields: { summary: 'New' } },
+        { validate: true },
+      );
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0]!.text).toContain('Pass only "issue_id"');
+      expect(vi.mocked(fetch)).not.toHaveBeenCalled();
+    });
+
+    it('asks for issue_id instead of reporting NaN when no ID is given', async () => {
+      const result = await mockServer.callTool('update_issue', { fields: { summary: 'New' } }, { validate: true });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0]!.text).toContain('Pass "issue_id"');
+      expect(result.content[0]!.text).not.toContain('NaN');
+      expect(vi.mocked(fetch)).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('delete_issue', () => {
+    it.each([
+      ['issue_id', { issue_id: 42 }],
+      ['id', { id: 42 }],
+      ['issue_id and id with the same value', { issue_id: 42, id: 42 }],
+    ])('deletes the issue with %s', async (_label, args) => {
+      vi.mocked(fetch).mockResolvedValueOnce(makeResponse(204, ''));
+
+      const result = await mockServer.callTool('delete_issue', args, { validate: true });
+
+      expect(result.isError).toBeUndefined();
+      expect(fetchCall(0)).toMatchObject({ method: 'DELETE' });
+      expect(fetchCall(0).url).toContain('issues/42');
+    });
+
+    it('rejects a deprecated id that differs from issue_id', async () => {
+      const result = await mockServer.callTool('delete_issue', { issue_id: 42, id: 43 }, { validate: true });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0]!.text).toContain('Pass only "issue_id"');
+      expect(vi.mocked(fetch)).not.toHaveBeenCalled();
+    });
+
+    it('asks for issue_id when no ID is given', async () => {
+      const result = await mockServer.callTool('delete_issue', {}, { validate: true });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0]!.text).toContain('Pass "issue_id"');
+      expect(vi.mocked(fetch)).not.toHaveBeenCalled();
+    });
+  });
+
+  it.each([
+    ['get_issue', 'id'],
+    ['get_issue', 'ids'],
+    ['update_issue', 'id'],
+    ['delete_issue', 'id'],
+  ])('%s marks %s as deprecated in favour of the issue_ prefix', (tool, param) => {
+    const schema = mockServer.toolSchema(tool) as unknown as { shape: Record<string, { description?: string }> };
+    expect(schema.shape[param]?.description).toBe(`Deprecated: use issue_${param} instead — ${param} will be removed in 2.0.0.`);
+    expect(schema.shape[`issue_${param}`]).toBeDefined();
+  });
+});
+
+// ---------------------------------------------------------------------------
 // get_issues
 // ---------------------------------------------------------------------------
 

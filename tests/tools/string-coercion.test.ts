@@ -115,6 +115,22 @@ describe('string-coercion – delete_issue', () => {
   });
 });
 
+describe('string-coercion – issue_id / issue_ids (#9011)', () => {
+  it.each([
+    ['get_issue', { issue_id: '42' }],
+    ['get_issue', { issue_ids: ['42', '43'] }],
+    ['update_issue', { issue_id: '42', fields: { summary: 'Updated' } }],
+    ['delete_issue', { issue_id: '42' }],
+  ])('%s accepts %j', async (tool, args) => {
+    vi.mocked(fetch).mockResolvedValue(makeResponse(200, JSON.stringify({ issues: [{ id: 42, summary: 'Updated' }] })));
+
+    const result = await mockServer.callTool(tool, args, { validate: true });
+
+    expect(result.isError).toBeUndefined();
+    expect(vi.mocked(fetch).mock.calls[0]![0] as string).toContain('issues/42');
+  });
+});
+
 // ---------------------------------------------------------------------------
 // Notes
 // ---------------------------------------------------------------------------
