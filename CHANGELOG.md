@@ -12,6 +12,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 ### Added
 
 + `get_issue`, `update_issue` and `delete_issue` take the issue ID as `issue_id` (`get_issue` also `issue_ids` for several issues), like every other tool that names its top-level IDs `<entity>_id` (#9011). Without an ID, `update_issue` and `delete_issue` now answer `Pass "issue_id" (the numeric issue ID).` instead of the confusing `expected number, received NaN at id`. If a new name and its deprecated alias are both given with different values, the call fails with a message naming the one to pass. Responses are unchanged.
++ When a tool call fails schema validation, the error now ends with hints written for AI clients (#9012): unknown parameters with the one most likely meant (`Unknown parameter "issue" — did you mean "issue_id"?`, otherwise the list of accepted parameters) and missing required parameters with a short description. Before, an unknown parameter was dropped silently and only showed up as a missing — or, for numbers, `NaN` — value of the right one. Valid calls, including those with extra keys, and the tool schemas in `tools/list` are unchanged.
 
 ### Deprecated
 

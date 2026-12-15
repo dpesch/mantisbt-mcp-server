@@ -8,6 +8,7 @@ import { MetadataCache } from './cache.js';
 
 import { registerAllTools } from './tools/index.js';
 import { filterToolRegistration } from './toolsets.js';
+import { installValidationHints } from './sdk-validation-hook.js';
 import { registerPrompts } from './prompts/index.js';
 import { registerResources } from './resources/index.js';
 
@@ -52,6 +53,9 @@ export async function createMcpServer(
     name: 'mantisbt-mcp-server',
     version: build.version,
   });
+  if (!installValidationHints(server)) {
+    console.error('[mantisbt-mcp] validation hints unavailable: the MCP SDK no longer has validateToolInput');
+  }
 
   // Tools register through a filter for MANTIS_TOOLSETS / MANTIS_DISABLE_DESTRUCTIVE;
   // prompts and resources use the server directly.
