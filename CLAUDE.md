@@ -31,6 +31,15 @@ npm run init      # First-time setup: checks Node ≥22, installs deps + git hoo
 
 ---
 
+## Parameter naming
+
++ **Top-level IDs carry the entity name:** `issue_id`, `project_id`, `version_id`, `note_id`, `file_id`, `tag_id`, `relationship_id` — also when the tool acts on that entity itself (`get_issue(issue_id)`, `get_project(project_id)`). Lists use the plural: `issue_ids`.
++ **Plain `id` / `name` only inside nested references:** `{ id }` or `{ name }` (e.g. `move_to_project`, `fields.status`), `fields.notes[].id`.
++ Response shapes mirror MantisBT and keep its field names (`id`, …); the rule applies to input parameters only.
++ `get_issue`, `update_issue` and `delete_issue` still accept their former `id` / `ids` as deprecated aliases until 2.0.0 (#9011).
+
+---
+
 ## Versioning & compatibility promise
 
 Follows [Semantic Versioning](https://semver.org/). The **public API** = tool names, parameter names/types/defaults, env vars, and the `~/.claude/mantis.json` config schema.
