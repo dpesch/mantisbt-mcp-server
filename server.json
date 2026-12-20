@@ -3,12 +3,12 @@
   "name": "io.github.dpesch/mantisbt-mcp-server",
   "title": "MantisBT MCP Server",
   "description": "MantisBT MCP server – manage issues, notes, files, tags, and relationships. With semantic search.",
-  "version": "1.19.1",
+  "version": "1.20.0",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "@dpesch/mantisbt-mcp-server",
-      "version": "1.19.1",
+      "version": "1.20.0",
       "runtimeHint": "npx",
       "transport": {
         "type": "stdio"
@@ -94,7 +94,7 @@
         },
         {
           "name": "MANTIS_SEARCH_ENABLED",
-          "description": "Enable offline semantic search (requires ~80 MB model download on first use)",
+          "description": "Enable offline semantic search (requires the package @huggingface/transformers next to the server and a ~80 MB model download on first use)",
           "isRequired": false,
           "isSecret": false,
           "format": "boolean",
