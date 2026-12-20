@@ -24,6 +24,7 @@ scripts/
 CONTRIBUTING.md
 CLAUDE.md
 docs/assets/social-preview.png
+docs/assets/icon-1024.png
 
 # Sensitive & local config — keep in sync with .gitignore
 .env
