@@ -3,8 +3,9 @@
 // Wraps @huggingface/transformers for local ONNX-based embeddings.
 // Lazy-loaded on first use — no model download at server startup.
 //
-// @huggingface/transformers is an optional dependency. The import is
-// guarded with a try/catch so the server starts without it.
+// @huggingface/transformers is an optional peer dependency (#9062): npm does
+// not install it, so the server installs fast and starts without it. It is
+// loaded on first use; when missing, the error says how to install it.
 // ---------------------------------------------------------------------------
 
 // Type-only imports are erased at compile time; the module itself is loaded
@@ -13,6 +14,26 @@ import type { FeatureExtractionPipeline, Tensor } from '@huggingface/transformer
 import { DEFAULT_SEARCH_MODEL } from '../config.js';
 
 type TransformersModule = typeof import('@huggingface/transformers');
+
+/**
+ * Turns a failed import of @huggingface/transformers into the error the user
+ * sees. Only a missing package itself gets the install hint; a missing or
+ * broken dependency of it (e.g. onnxruntime-node) keeps its own message.
+ */
+export function transformersLoadError(err: unknown): Error {
+  const msg = err instanceof Error ? err.message : String(err);
+  if ((err as NodeJS.ErrnoException).code === 'ERR_MODULE_NOT_FOUND' && msg.includes("'@huggingface/transformers'")) {
+    return new Error(
+      'Semantic search needs the optional package @huggingface/transformers, which is not installed. ' +
+      'Install it next to the server: npm install @huggingface/transformers ' +
+      '(global install: npm install -g @dpesch/mantisbt-mcp-server @huggingface/transformers; ' +
+      'npx: npx -p @dpesch/mantisbt-mcp-server -p @huggingface/transformers mantisbt-mcp-server). ' +
+      'Or turn semantic search off with MANTIS_SEARCH_ENABLED=false.',
+      { cause: err },
+    );
+  }
+  return new Error(`Failed to load @huggingface/transformers: ${msg}`, { cause: err });
+}
 
 // Sequence length a model was trained on (max_seq_length in its
 // sentence_bert_config.json). transformers.js does not read that file and
@@ -67,6 +88,19 @@ export class Embedder {
       : `${modelName}|max_tokens=${this.maxTokens}|chunks=${MAX_CHUNKS}`;
   }
 
+  /**
+   * Throws the install hint when @huggingface/transformers is missing. Only
+   * resolves the package, without loading it and ONNX Runtime — cheap enough
+   * to run before every sync, which would otherwise fetch all issues first.
+   */
+  assertAvailable(): void {
+    try {
+      import.meta.resolve('@huggingface/transformers');
+    } catch (err: unknown) {
+      throw transformersLoadError(err);
+    }
+  }
+
   private async withPipeline<T>(fn: (extractor: FeatureExtractionPipeline) => Promise<T>): Promise<T> {
     this.running++;
     if (this.idleTimer) {
@@ -105,8 +139,7 @@ export class Embedder {
     try {
       transformers = await import('@huggingface/transformers');
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      throw new Error(`Failed to load @huggingface/transformers: ${msg}`);
+      throw transformersLoadError(err);
     }
 
     // onnxruntime takes camelCase keys and silently ignores unknown ones

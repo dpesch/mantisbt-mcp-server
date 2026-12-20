@@ -601,3 +601,23 @@ describe('SearchSyncService.sync – setLastKnownTotal persistence', () => {
     expect(store.setLastKnownTotal).toHaveBeenCalled();
   });
 });
+
+// ---------------------------------------------------------------------------
+// @huggingface/transformers not installed (#9062)
+// ---------------------------------------------------------------------------
+
+describe('SearchSyncService.sync – embedding package missing', () => {
+  it('fails before touching Mantis or the index', async () => {
+    const store = makeMockStore({ lastSyncedAt: null, itemCount: 50 });
+    vi.mocked(embedder.assertAvailable).mockImplementation(() => {
+      throw new Error('@huggingface/transformers is not installed');
+    });
+
+    const service = new SearchSyncService(client, store, embedder);
+
+    await expect(service.sync(undefined, { full: true })).rejects.toThrow(/not installed/);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(store.clear).not.toHaveBeenCalled();
+    expect(store.setEmbeddingSignature).not.toHaveBeenCalled();
+  });
+});

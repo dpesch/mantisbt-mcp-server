@@ -16,8 +16,14 @@ COPY scripts/ ./scripts/
 # Compile TypeScript to dist/
 RUN npm run build
 
-# Prune devDependencies to keep production layer small
-RUN npm prune --omit=dev
+# Prune devDependencies to keep production layer small, but keep
+# @huggingface/transformers for semantic search (#9062): move it from
+# devDependencies to dependencies first — npm treats a package that is also a
+# devDependency as dev.
+RUN V=$(npm pkg get 'devDependencies.@huggingface/transformers' | tr -d '"') && \
+    npm pkg delete 'devDependencies.@huggingface/transformers' && \
+    npm pkg set "dependencies.@huggingface/transformers=$V" && \
+    npm prune --omit=dev
 
 # Stage 2: Production runtime
 FROM node:22-bookworm-slim AS runner

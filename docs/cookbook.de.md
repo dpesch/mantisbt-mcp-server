@@ -1746,7 +1746,7 @@ Deabonniert einen Benutzer von Benachrichtigungen zu einem Issue.
 
 ## Semantische Suche
 
-> **Hinweis:** Alle Tools in diesem Abschnitt erfordern `MANTIS_SEARCH_ENABLED=true` in der Server-Konfiguration.
+> **Hinweis:** Alle Tools in diesem Abschnitt erfordern `MANTIS_SEARCH_ENABLED=true` in der Server-Konfiguration und das Paket `@huggingface/transformers`, das nicht mit dem Server installiert wird – wie es nachinstalliert wird, steht unter [Semantische Suche im README](../README.de.md#semantische-suche-optional).
 
 > **Hinweis:** Über den HTTP-Transport ist die semantische Suche für Aufrufer mit eigenem MantisBT-Schlüssel (`MCP_HTTP_AUTH_MODE=mantis-key` oder ein `X-Mantis-Api-Key`-Header) nicht verfügbar – der Suchindex wird mit `MANTIS_API_KEY` aufgebaut und gilt je Serverinstanz gemeinsam. `search_issues`, `rebuild_search_index` und `get_search_index_status` liefern dann einen Fehler. Siehe [HTTP-Modus im README](../README.de.md#http-modus).
 

@@ -87,6 +87,7 @@ export function makeMockEmbedder(): Embedder {
   return {
     embed: vi.fn(async () => MOCK_VECTOR),
     embedDocuments: vi.fn(async (docs: unknown[]) => docs.map(() => [MOCK_VECTOR])),
+    assertAvailable: vi.fn(),
     signature: MOCK_SIGNATURE,
   } as unknown as Embedder;
 }

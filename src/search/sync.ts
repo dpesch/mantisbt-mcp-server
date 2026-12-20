@@ -57,6 +57,9 @@ export class SearchSyncService {
    * never wiped underneath it.
    */
   async sync(projectId?: number, { full = false }: { full?: boolean } = {}): Promise<SyncResult> {
+    // Before the lock, the fetch and a full rebuild's clear: without the
+    // package every sync would page through all issues only to fail (#9062).
+    this.embedder.assertAvailable();
     if (this.lockDir === undefined) return this.syncUnlocked(projectId, full);
 
     const release = await acquireSyncLock(this.lockDir);

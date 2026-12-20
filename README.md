@@ -229,7 +229,25 @@ Semantic search understands the *meaning* behind a query, not just its keywords.
 
 The embedding model (~80 MB) runs entirely **offline** — no OpenAI key, no external API. It is downloaded once on first start and cached locally. Issues are indexed incrementally on every server start (only new and updated issues are re-indexed). When several client sessions start a server at the same time, only one of them syncs the shared index. The model is loaded on first use and unloaded again after 10 minutes without embedding, so idle sessions do not hold on to its memory (~0.9 GB per server process). Long descriptions are split into up to 8 chunks so that details further down are found as well; the index then holds about 1.7 vectors per issue (around 115 MB for 7,700 issues), which every server process with search enabled keeps in memory. The ranking also takes exact keyword matches into account, so a query for an identifier, error code or version number finds the issues that contain it — and lists all issues containing such an identifier as a whole before any others, unless it occurs in more than 20 issues.
 
-Activate with `MANTIS_SEARCH_ENABLED=true`.
+Activate with `MANTIS_SEARCH_ENABLED=true`. The search also needs the package `@huggingface/transformers`, which is not installed with the server (since 1.20.0): it brings ONNX Runtime and `sharp` along and would slow down every installation, even with search turned off. With `npx`, name it as a second package:
+
+```json
+{
+  "mcpServers": {
+    "mantisbt": {
+      "command": "npx",
+      "args": ["-y", "-p", "@dpesch/mantisbt-mcp-server", "-p", "@huggingface/transformers", "mantisbt-mcp-server"],
+      "env": {
+        "MANTIS_BASE_URL": "https://your-mantis.example.com/api/rest",
+        "MANTIS_API_KEY": "your-api-token",
+        "MANTIS_SEARCH_ENABLED": "true"
+      }
+    }
+  }
+}
+```
+
+For a global install use `npm install -g @dpesch/mantisbt-mcp-server @huggingface/transformers`, in a local checkout `npm install` (it is a dev dependency there). The Docker image already contains it. If the package is missing, the server still starts; the search tools and the startup sync then report how to install it.
 
 | Tool | Description |
 |---|---|

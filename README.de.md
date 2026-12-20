@@ -229,7 +229,25 @@ Die semantische Suche versteht die *Bedeutung* einer Anfrage, nicht nur ihre Sti
 
 Das Embedding-Modell (~80 MB) läuft vollständig **offline** – kein OpenAI-Key, keine externe API. Es wird beim ersten Start einmalig heruntergeladen und lokal gecacht. Issues werden bei jedem Serverstart inkrementell indexiert (nur neue und geänderte Issues werden neu verarbeitet). Starten mehrere Client-Sitzungen gleichzeitig einen Server, synchronisiert nur einer davon den gemeinsamen Index. Das Modell wird bei der ersten Nutzung geladen und nach 10 Minuten ohne Einbetten wieder entladen, damit ruhende Sitzungen seinen Speicher (~0,9 GB pro Serverprozess) nicht dauerhaft belegen. Lange Beschreibungen werden in bis zu 8 Abschnitte geteilt, damit auch Details weiter unten gefunden werden; der Index enthält dadurch etwa 1,7 Vektoren pro Issue (rund 115 MB bei 7.700 Issues), die jeder Serverprozess mit aktivierter Suche im Speicher hält. Die Rangfolge berücksichtigt zusätzlich exakte Stichworttreffer, sodass eine Suche nach einem Bezeichner, Fehlercode oder einer Versionsnummer die Issues findet, die ihn enthalten – und alle Issues, die eine solche Kennung vollständig enthalten, vor allen anderen auflistet, sofern die Kennung nicht in mehr als 20 Issues vorkommt.
 
-Aktivierung mit `MANTIS_SEARCH_ENABLED=true`.
+Aktivierung mit `MANTIS_SEARCH_ENABLED=true`. Die Suche braucht außerdem das Paket `@huggingface/transformers`, das seit 1.20.0 nicht mehr mit dem Server installiert wird: Es bringt ONNX Runtime und `sharp` mit und würde jede Installation verlangsamen, auch bei abgeschalteter Suche. Mit `npx` wird es als zweites Paket angegeben:
+
+```json
+{
+  "mcpServers": {
+    "mantisbt": {
+      "command": "npx",
+      "args": ["-y", "-p", "@dpesch/mantisbt-mcp-server", "-p", "@huggingface/transformers", "mantisbt-mcp-server"],
+      "env": {
+        "MANTIS_BASE_URL": "https://your-mantis.example.com/api/rest",
+        "MANTIS_API_KEY": "your-api-token",
+        "MANTIS_SEARCH_ENABLED": "true"
+      }
+    }
+  }
+}
+```
+
+Bei globaler Installation `npm install -g @dpesch/mantisbt-mcp-server @huggingface/transformers`, in einem lokalen Checkout genügt `npm install` (dort ist es eine Entwicklungsabhängigkeit). Das Docker-Image enthält es bereits. Fehlt das Paket, startet der Server trotzdem; die Such-Tools und der Start-Sync melden dann, wie es nachinstalliert wird.
 
 | Tool | Beschreibung |
 |---|---|

@@ -1746,7 +1746,7 @@ Unsubscribes a user from notifications for an issue.
 
 ## Semantic Search
 
-> **Note:** All tools in this section require `MANTIS_SEARCH_ENABLED=true` in the server configuration.
+> **Note:** All tools in this section require `MANTIS_SEARCH_ENABLED=true` in the server configuration and the package `@huggingface/transformers`, which is not installed with the server — see [Semantic search in the README](../README.md#semantic-search-optional) for how to add it.
 
 > **Note:** Over the HTTP transport, semantic search is unavailable for callers who use their own MantisBT key (`MCP_HTTP_AUTH_MODE=mantis-key` or an `X-Mantis-Api-Key` header) — the search index is built with `MANTIS_API_KEY` and shared per server instance. `search_issues`, `rebuild_search_index` and `get_search_index_status` then return an error. See [HTTP mode in the README](../README.md#http-mode).
 
