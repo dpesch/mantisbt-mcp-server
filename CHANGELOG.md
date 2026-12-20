@@ -13,6 +13,10 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 + The server now announces its icon: `serverInfo` and `server.json` carry an `icons` entry, so MCP clients and the MCP registry can show it next to the server (#9070). The icon URL points at the `v1.21.0` tag on GitHub and resolves once that release is published.
 
+### Fixed
+
++ Tool descriptions no longer mention `search_issues` when semantic search is off: `add_note` and `get_issue_schema` name it only when the tool is registered. Agents and directories such as Glama no longer see a reference to a tool that does not exist (#9074).
+
 ### Documentation
 
 + Project icon added to `docs/assets/icon.png` and shown in the header of `README.md` and `README.de.md`.

@@ -201,6 +201,7 @@ export function registerMetadataTools(
   server: McpServer,
   client: MantisClient,
   cache: MetadataCache,
+  /** Set only when the search module runs, i.e. when search_issues is registered. */
   searchIndexStatus?: () => Promise<SearchIndexStatus | undefined>,
 ): void {
 
@@ -419,7 +420,7 @@ Use this tool before constructing a "select" string to ensure you only request f
       title: 'Get Issue Schema',
       description: `Return what is valid for issues on this MantisBT server, in one response:
 
-- fields: all field names valid for the "select" parameter of get_issue, list_issues and search_issues. Discovered from a sample issue (reflects the server's active configuration) plus fields MantisBT omits when empty (notes, attachments, relationships, …); cached with the metadata TTL. fields_source tells where they came from: "cache", "live" or "static".
+- fields: all field names valid for the "select" parameter of ${searchIndexStatus ? 'get_issue, list_issues and search_issues' : 'get_issue and list_issues'}. Discovered from a sample issue (reflects the server's active configuration) plus fields MantisBT omits when empty (notes, attachments, relationships, …); cached with the metadata TTL. fields_source tells where they came from: "cache", "live" or "static".
 - enums: ID, name and (if available) localized label for severity, status, priority, resolution and reproducibility. "name" or "id" is what create_issue / update_issue accept; "canonical_name" appears on localized installations.
 
 Call it before building a "select" string or before setting enum fields.`,

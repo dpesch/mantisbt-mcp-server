@@ -110,7 +110,8 @@ export function verifyNoteEdits(edits: NotePatch[], notes: MantisNote[] | undefi
   });
 }
 
-export function registerNoteTools(server: McpServer, client: MantisClient): void {
+/** @param searchAvailable search_issues is registered, so descriptions may point to it */
+export function registerNoteTools(server: McpServer, client: MantisClient, searchAvailable = false): void {
 
   // ---------------------------------------------------------------------------
   // list_notes
@@ -164,7 +165,7 @@ Full UTF-8 text is supported. Markdown syntax is stored as-is — rendering depe
 
 Use view_state="private" to restrict the note to users with reporter-level access or higher; public notes are visible to all users who can view the issue.
 
-Prerequisites: obtain issue_id from list_issues, get_issue, or search_issues.`,
+Prerequisites: obtain issue_id from ${searchAvailable ? 'list_issues, get_issue, or search_issues' : 'list_issues or get_issue'}.`,
       inputSchema: z.object({
         issue_id: z.coerce.number().int().positive().describe('Numeric issue ID — use list_issues or get_issue to obtain issue IDs'),
         text: z.string().min(1).describe('Note text (minimum 1 character). Full UTF-8 including emoji is supported. Markdown is stored as-is.'),
