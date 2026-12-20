@@ -9,6 +9,10 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
++ The server now announces its icon: `serverInfo` and `server.json` carry an `icons` entry, so MCP clients and the MCP registry can show it next to the server (#9070). The icon URL points at the `v1.21.0` tag on GitHub and resolves once that release is published.
+
 ### Documentation
 
 + Project icon added to `docs/assets/icon.png` and shown in the header of `README.md` and `README.de.md`.

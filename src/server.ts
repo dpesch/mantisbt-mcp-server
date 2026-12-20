@@ -12,6 +12,19 @@ import { installValidationHints } from './sdk-validation-hook.js';
 import { registerPrompts } from './prompts/index.js';
 import { registerResources } from './resources/index.js';
 
+/**
+ * Icon for clients and the MCP registry (server.json holds the same list).
+ * The registry accepts only HTTPS URLs, so the icon is served from GitHub,
+ * pinned to the first release tag that contains it to keep the URL stable.
+ */
+export const SERVER_ICONS = [
+  {
+    src: 'https://raw.githubusercontent.com/dpesch/mantisbt-mcp-server/v1.21.0/docs/assets/icon.png',
+    mimeType: 'image/png',
+    sizes: ['2048x2048'],
+  },
+];
+
 export async function createMcpServer(
   transport: 'stdio' | 'http',
   build: BuildInfo,
@@ -52,6 +65,7 @@ export async function createMcpServer(
   const server = new McpServer({
     name: 'mantisbt-mcp-server',
     version: build.version,
+    icons: SERVER_ICONS,
   });
   if (!installValidationHints(server)) {
     console.error('[mantisbt-mcp] validation hints unavailable: the MCP SDK no longer has validateToolInput');
