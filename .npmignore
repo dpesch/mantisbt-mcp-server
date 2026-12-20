@@ -23,6 +23,7 @@ scripts/
 # Documentation (contributing / dev)
 CONTRIBUTING.md
 CLAUDE.md
+docs/assets/social-preview.png
 
 # Sensitive & local config — keep in sync with .gitignore
 .env
