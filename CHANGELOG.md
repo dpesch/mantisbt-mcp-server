@@ -9,6 +9,10 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Documentation
+
++ Project icon added to `docs/assets/icon.png` and shown in the header of `README.md` and `README.de.md`.
+
 ---
 
 ## [1.20.0] – 2026-12-20

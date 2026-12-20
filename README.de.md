@@ -1,3 +1,5 @@
+<img src="docs/assets/icon.png" alt="Logo des MantisBT MCP Servers" width="120" align="right">
+
 # MantisBT MCP Server
 
 [![npm version](https://img.shields.io/npm/v/@dpesch/mantisbt-mcp-server)](https://www.npmjs.com/package/@dpesch/mantisbt-mcp-server)
