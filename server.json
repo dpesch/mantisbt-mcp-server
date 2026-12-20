@@ -3,7 +3,7 @@
   "name": "io.github.dpesch/mantisbt-mcp-server",
   "title": "MantisBT MCP Server",
   "description": "MantisBT MCP server – manage issues, notes, files, tags, and relationships. With semantic search.",
-  "version": "1.20.0",
+  "version": "1.21.0",
   "icons": [
     {
       "src": "https://raw.githubusercontent.com/dpesch/mantisbt-mcp-server/v1.21.0/docs/assets/icon.png",
@@ -15,7 +15,7 @@
     {
       "registryType": "npm",
       "identifier": "@dpesch/mantisbt-mcp-server",
-      "version": "1.20.0",
+      "version": "1.21.0",
       "runtimeHint": "npx",
       "transport": {
         "type": "stdio"
