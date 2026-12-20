@@ -13,6 +13,8 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 + The server now announces its icon: `serverInfo` and `server.json` carry an `icons` entry, so MCP clients and the MCP registry can show it next to the server (#9070). The icon URL points at the `v1.21.0` tag on GitHub and resolves once that release is published.
 
++ `add_relationship` accepts `response: "short"`: instead of the whole source issue with its history, it returns only `id`, `summary`, `view_url` and the new relationship. The default stays `"full"` and changes to `"short"` in 2.0.0, as for `create_issue` and `update_issue` (#9080).
+
 ### Fixed
 
 + Tool descriptions no longer mention `search_issues` when semantic search is off: `add_note` and `get_issue_schema` name it only when the tool is registered. Agents and directories such as Glama no longer see a reference to a tool that does not exist (#9074).

@@ -175,3 +175,79 @@ describe('remove_relationship', () => {
     expect(result.content[0]!.text).toContain('Error:');
   });
 });
+
+// ---------------------------------------------------------------------------
+// add_relationship – response: "short" (#9080)
+// ---------------------------------------------------------------------------
+
+describe('add_relationship – response', () => {
+  // Shape MantisBT returns: the whole source issue, history included.
+  const apiResponse = {
+    issue: {
+      id: 42,
+      summary: 'Source issue',
+      description: 'Long description',
+      relationships: [
+        { id: 7, type: { id: 1, name: 'related-to', label: 'related to' }, issue: { id: 12, summary: 'Older link' } },
+        { id: 8, type: { id: 1, name: 'related-to', label: 'related to' }, issue: { id: 99, summary: 'Target issue' } },
+      ],
+      history: [{ type: { id: 18, name: 'relationship-added' } }],
+    },
+  };
+
+  it('returns the whole issue by default', async () => {
+    vi.mocked(fetch).mockResolvedValue(makeResponse(201, JSON.stringify(apiResponse)));
+
+    const result = await mockServer.callTool('add_relationship', { issue_id: 42, target_id: 99, type_id: 1 });
+
+    expect(JSON.parse(result.content[0]!.text)).toEqual(apiResponse);
+  });
+
+  it('returns only the source issue and the new relationship with response "short"', async () => {
+    vi.mocked(fetch).mockResolvedValue(makeResponse(201, JSON.stringify(apiResponse)));
+
+    const result = await mockServer.callTool('add_relationship', {
+      issue_id: 42, target_id: 99, type_name: 'related_to', response: 'short',
+    });
+
+    expect(result.isError).toBeUndefined();
+    expect(JSON.parse(result.content[0]!.text)).toEqual({
+      id: 42,
+      summary: 'Source issue',
+      view_url: 'https://mantis.example.com/view.php?id=42',
+      relationship: apiResponse.issue.relationships[1],
+    });
+  });
+
+  it('rejects an unknown response value', async () => {
+    vi.mocked(fetch).mockResolvedValue(makeResponse(201, JSON.stringify(apiResponse)));
+
+    const result = await mockServer.callTool('add_relationship', {
+      issue_id: 42, target_id: 99, type_id: 1, response: 'tiny',
+    }, { validate: true });
+
+    expect(result.isError).toBe(true);
+  });
+});
+
+describe('add_relationship – response "short" with a type reported from the other side', () => {
+  it('falls back to the newest relationship to the target', async () => {
+    const apiResponse = {
+      issue: {
+        id: 42,
+        summary: 'Source issue',
+        relationships: [
+          { id: 5, type: { id: 1 }, issue: { id: 99 } },
+          { id: 9, type: { id: 3 }, issue: { id: 99 } },
+        ],
+      },
+    };
+    vi.mocked(fetch).mockResolvedValue(makeResponse(201, JSON.stringify(apiResponse)));
+
+    const result = await mockServer.callTool('add_relationship', {
+      issue_id: 42, target_id: 99, type_name: 'parent_of', response: 'short',
+    });
+
+    expect(JSON.parse(result.content[0]!.text).relationship).toEqual({ id: 9, type: { id: 3 }, issue: { id: 99 } });
+  });
+});

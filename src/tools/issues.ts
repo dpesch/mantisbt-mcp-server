@@ -138,9 +138,10 @@ function makeIssueFilter({ status, assigned_to, reporter_id, dateFilter }: Issue
 
 type IssueFilter = ReturnType<typeof makeIssueFilter>;
 
-// response: "short" for create_issue / update_issue (#8598) — the fields that
-// confirm what happened, instead of the whole issue with notes and history.
-const responseSchema = z.enum(['short', 'full']).default('full').describe(
+// response: "short" for create_issue / update_issue (#8598) and add_relationship
+// (#9080) — the fields that confirm what happened, instead of the whole issue
+// with notes and history.
+export const responseSchema = z.enum(['short', 'full']).default('full').describe(
   `"full" (default): the whole issue as MantisBT returns it, including description, notes and history. ` +
   `"short": only the fields that confirm the change — far fewer tokens. The default changes to "short" in ${REMOVAL_VERSION}.`,
 );

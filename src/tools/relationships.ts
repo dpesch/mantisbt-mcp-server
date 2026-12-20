@@ -1,8 +1,42 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { MantisClient } from '../client.js';
+import { MantisClient, buildIssueViewUrl } from '../client.js';
 import { RELATIONSHIP_TYPES, RELATIONSHIP_NAME_TO_ID } from '../constants.js';
+import { REMOVAL_VERSION } from '../deprecation.js';
 import { getVersionHint } from '../version-hint.js';
+import { responseSchema } from './issues.js';
+
+interface Relationship {
+  id: number;
+  type?: { id?: number };
+  issue?: { id?: number };
+}
+
+/** What MantisBT answers on POST issues/{id}/relationships: the whole source issue. */
+interface RelationshipAddResponse {
+  issue?: { id: number; summary?: string; relationships?: Relationship[] };
+}
+
+/**
+ * Short add_relationship result (#9080): the source issue and the relationship
+ * to the target. Several links to the same target can exist; the newest one
+ * (highest ID) with the requested type is the one just added. Should MantisBT
+ * report the type from the other side, the newest link to the target is used.
+ */
+function shortRelationshipResult(
+  result: RelationshipAddResponse, issueId: number, targetId: number, typeId: number, baseUrl: string,
+) {
+  const toTarget = (result.issue?.relationships ?? [])
+    .filter(r => r.issue?.id === targetId)
+    .sort((a, b) => b.id - a.id);
+  const added = toTarget.find(r => r.type?.id === typeId) ?? toTarget[0];
+  return {
+    id: issueId,
+    summary: result.issue?.summary,
+    view_url: buildIssueViewUrl(baseUrl, issueId),
+    relationship: added,
+  };
+}
 
 function errorText(msg: string): string {
   const vh = getVersionHint();
@@ -33,7 +67,9 @@ Relationship types — use either type_id (numeric) or type_name (string):
 
 Directionality note: "A child_of B" means A blocks B. "A parent_of B" means A depends on B.
 
-Dash variants (e.g. "related-to") are also accepted for type_name.`,
+Dash variants (e.g. "related-to") are also accepted for type_name.
+
+Returns the source issue as MantisBT sends it, including history. With response: "short" only id, summary, view_url and the new relationship (default "full"; it changes to "short" in ${REMOVAL_VERSION}).`,
       inputSchema: z.object({
         issue_id: z.coerce.number().int().positive().describe('The source issue ID (the one the relationship is added to)'),
         target_id: z.coerce.number().int().positive().describe('The target issue ID'),
@@ -43,6 +79,7 @@ Dash variants (e.g. "related-to") are also accepted for type_name.`,
         type_name: z.string().optional().describe(
           'Relationship type name as alternative to type_id. Accepted: "duplicate_of", "related_to", "parent_of" (or "depends_on"), "child_of" (or "blocks"), "has_duplicate". Dash variants (e.g. "related-to") also work.'
         ),
+        response: responseSchema,
       }),
       annotations: {
         readOnlyHint: false,
@@ -50,7 +87,7 @@ Dash variants (e.g. "related-to") are also accepted for type_name.`,
         idempotentHint: false,
       },
     },
-    async ({ issue_id, target_id, type_id, type_name }) => {
+    async ({ issue_id, target_id, type_id, type_name, response }) => {
       // Resolve type_id from type_name when type_id is not provided
       let resolvedTypeId = type_id;
       if (resolvedTypeId === undefined) {
@@ -72,9 +109,12 @@ Dash variants (e.g. "related-to") are also accepted for type_name.`,
           issue: { id: target_id },
           type: { id: resolvedTypeId },
         };
-        const result = await client.post<unknown>(`issues/${issue_id}/relationships`, body);
+        const result = await client.post<RelationshipAddResponse>(`issues/${issue_id}/relationships`, body);
+        const output = response === 'short'
+          ? shortRelationshipResult(result, issue_id, target_id, resolvedTypeId, await client.getBaseUrl())
+          : result;
         return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+          content: [{ type: 'text', text: JSON.stringify(output, null, 2) }],
         };
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
