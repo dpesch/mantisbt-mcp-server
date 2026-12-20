@@ -171,7 +171,7 @@ Deprecated tools always belong to the same group as their replacement — disabl
 | Tool | Description |
 |---|---|
 | `list_notes` | **Deprecated:** use `get_issue` with `select: "notes"` instead — will be removed in 2.0.0 |
-| `add_note` | Add a note to an issue |
+| `add_note` | Add a note to an issue; optional `files` attaches screenshots, logs or other files to the note itself (same `file_path`/`content` rules as `upload_file`) |
 | `delete_note` | Delete a note |
 
 ### Attachments
@@ -186,7 +186,7 @@ Deprecated tools always belong to the same group as their replacement — disabl
 
 | Tool | Description |
 |---|---|
-| `add_relationship` | Create a relationship between two issues; optional `type_name` parameter accepts a string name (e.g. `"related_to"`, `"duplicate_of"`) as alternative to numeric `type_id` |
+| `add_relationship` | Create a relationship between two issues; optional `type_name` parameter accepts a string name (e.g. `"related_to"`, `"duplicate_of"`) as alternative to numeric `type_id`; `response: "short"` returns only the source issue and the new relationship |
 | `remove_relationship` | Remove a relationship from an issue (use the `id` from the relationship object, not the type) |
 
 ### Monitors

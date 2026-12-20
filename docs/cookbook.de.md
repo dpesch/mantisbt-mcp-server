@@ -1132,6 +1132,49 @@ Fügt eine Notiz hinzu, die nur für Entwickler und Manager sichtbar ist.
 
 ---
 
+### Notiz mit Screenshot hinzufügen
+
+Fügt eine Notiz hinzu und hängt Dateien direkt an die Notiz. MantisBT zeigt sie dann unter dem Kommentar statt nur in der Dateiliste des Issues.
+
+**Tool:** `add_note`
+
+**Parameter:**
++ `issue_id` – numerische Issue-ID
++ `text` – Inhalt der Notiz
++ `files` – Liste von Dateien; jeweils mit `file_path` (bevorzugt, eine lokale Datei) oder `content` (Base64) + `filename`, optional `content_type`
+
+Für `file_path` gelten dieselben Regeln wie bei `upload_file`: über HTTP gesperrt, außer `MANTIS_UPLOAD_DIR` ist gesetzt, und bei Anfragen mit eigenem MantisBT-API-Key.
+
+**Request:**
+
+```json
+{
+  "issue_id": 1042,
+  "text": "Fehler nach dem Login, siehe Screenshot.",
+  "files": [
+    { "file_path": "/home/jdoe/screenshots/login-fehler.png", "content_type": "image/png" }
+  ]
+}
+```
+
+**Response:**
+
+```json
+{
+  "id": 91,
+  "reporter": { "id": 7, "name": "jdoe" },
+  "text": "Fehler nach dem Login, siehe Screenshot.",
+  "view_state": { "id": 10, "name": "public" },
+  "created_at": "2024-11-05T14:10:00+00:00",
+  "view_url": "https://mantis.example.com/view.php?id=1042#bugnote91",
+  "attached_files": ["login-fehler.png"]
+}
+```
+
+> **Hinweis:** MantisBT lehnt Dateien ab, wenn der Nutzer keine Dateien hochladen darf oder die Notiz moderiert werden muss.
+
+---
+
 ### Notiz löschen
 
 Entfernt eine Notiz dauerhaft von einem Issue.
@@ -1366,6 +1409,7 @@ Verknüpft Issue A als Duplikat von Issue B.
 + `issue_id` – ID des Duplikat-Issues (A)
 + `target_id` – ID des ursprünglichen Issues (B)
 + `type_name` – `"duplicate_of"`
++ `response` – _(optional)_ `"short"`: nur das Quell-Issue und die neue Beziehung. Der Standard `"full"` liefert das ganze Quell-Issue samt Historie; ab 2.0.0 ist `"short"` der Standard.
 
 **Request:**
 
@@ -1373,7 +1417,8 @@ Verknüpft Issue A als Duplikat von Issue B.
 {
   "issue_id": 1055,
   "target_id": 1042,
-  "type_name": "duplicate_of"
+  "type_name": "duplicate_of",
+  "response": "short"
 }
 ```
 
@@ -1381,9 +1426,14 @@ Verknüpft Issue A als Duplikat von Issue B.
 
 ```json
 {
-  "id": 5,
-  "issue": { "id": 1055 },
-  "type": { "id": 0, "name": "duplicate of" }
+  "id": 1055,
+  "summary": "Login schlägt nach Passwort-Reset fehl",
+  "view_url": "https://mantis.example.com/view.php?id=1055",
+  "relationship": {
+    "id": 5,
+    "type": { "id": 0, "name": "duplicate-of", "label": "duplicate of" },
+    "issue": { "id": 1042, "summary": "Session-Token wird nicht erneuert" }
+  }
 }
 ```
 
@@ -1399,6 +1449,7 @@ Erstellt eine nicht-direktionale »verwandt mit«-Verknüpfung zwischen zwei Iss
 + `issue_id` – numerische Issue-ID
 + `target_id` – numerische ID des verwandten Issues
 + `type_name` – `"related_to"`
++ `response` – _(optional)_ `"short"`: nur das Quell-Issue und die neue Beziehung. Der Standard `"full"` liefert das ganze Quell-Issue samt Historie; ab 2.0.0 ist `"short"` der Standard.
 
 **Request:**
 
@@ -1406,7 +1457,8 @@ Erstellt eine nicht-direktionale »verwandt mit«-Verknüpfung zwischen zwei Iss
 {
   "issue_id": 1042,
   "target_id": 1038,
-  "type_name": "related_to"
+  "type_name": "related_to",
+  "response": "short"
 }
 ```
 
@@ -1414,9 +1466,14 @@ Erstellt eine nicht-direktionale »verwandt mit«-Verknüpfung zwischen zwei Iss
 
 ```json
 {
-  "id": 6,
-  "issue": { "id": 1042 },
-  "type": { "id": 1, "name": "related to" }
+  "id": 1042,
+  "summary": "Session-Token wird nicht erneuert",
+  "view_url": "https://mantis.example.com/view.php?id=1042",
+  "relationship": {
+    "id": 6,
+    "type": { "id": 1, "name": "related-to", "label": "related to" },
+    "issue": { "id": 1038, "summary": "Endpunkt zum Erneuern des Tokens fehlt" }
+  }
 }
 ```
 
@@ -1432,6 +1489,7 @@ Markiert Issue A als blockierend für Issue B (B kann nicht fortgeführt werden,
 + `issue_id` – ID des blockierenden Issues (A)
 + `target_id` – ID des blockierten Issues (B)
 + `type_name` – `"child_of"` (A blockiert B; Alias `"blocks"`) oder `"parent_of"` (A hängt von B ab; Alias `"depends_on"`)
++ `response` – _(optional)_ `"short"`: nur das Quell-Issue und die neue Beziehung. Der Standard `"full"` liefert das ganze Quell-Issue samt Historie; ab 2.0.0 ist `"short"` der Standard.
 
 **Beispiel – A blockiert B:**
 
@@ -1441,7 +1499,8 @@ Markiert Issue A als blockierend für Issue B (B kann nicht fortgeführt werden,
 {
   "issue_id": 1038,
   "target_id": 1042,
-  "type_name": "child_of"
+  "type_name": "child_of",
+  "response": "short"
 }
 ```
 
@@ -1449,9 +1508,14 @@ Markiert Issue A als blockierend für Issue B (B kann nicht fortgeführt werden,
 
 ```json
 {
-  "id": 7,
-  "issue": { "id": 1038 },
-  "type": { "id": 3, "name": "child of" }
+  "id": 1038,
+  "summary": "Endpunkt zum Erneuern des Tokens fehlt",
+  "view_url": "https://mantis.example.com/view.php?id=1038",
+  "relationship": {
+    "id": 7,
+    "type": { "id": 3, "name": "child-of", "label": "child of" },
+    "issue": { "id": 1042, "summary": "Session-Token wird nicht erneuert" }
+  }
 }
 ```
 

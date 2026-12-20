@@ -41,7 +41,11 @@ export interface ToolDeps {
 export function registerAllTools(server: McpServer, deps: ToolDeps): void {
   const { client, cache } = deps;
   registerIssueTools(server, client, cache, { disableDestructive: deps.disableDestructive });
-  registerNoteTools(server, client, deps.searchIndexStatus !== undefined);
+  registerNoteTools(server, client, {
+    searchAvailable: deps.searchIndexStatus !== undefined,
+    uploadDir: deps.uploadDir,
+    transport: deps.transport,
+  });
   registerFileTools(server, client, deps.uploadDir, deps.transport);
   registerRelationshipTools(server, client);
   registerMonitorTools(server, client);

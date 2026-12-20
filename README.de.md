@@ -171,7 +171,7 @@ Veraltete Tools gehören immer zur gleichen Gruppe wie ihr Ersatz – eine Grupp
 | Tool | Beschreibung |
 |---|---|
 | `list_notes` | **Veraltet:** stattdessen `get_issue` mit `select: "notes"` verwenden – wird in 2.0.0 entfernt |
-| `add_note` | Notiz zu einem Issue hinzufügen |
+| `add_note` | Notiz zu einem Issue hinzufügen; optionales `files` hängt Screenshots, Logs oder andere Dateien direkt an die Notiz (gleiche Regeln für `file_path`/`content` wie bei `upload_file`) |
 | `delete_note` | Notiz löschen |
 
 ### Anhänge
@@ -186,7 +186,7 @@ Veraltete Tools gehören immer zur gleichen Gruppe wie ihr Ersatz – eine Grupp
 
 | Tool | Beschreibung |
 |---|---|
-| `add_relationship` | Beziehung zwischen zwei Issues erstellen; optionaler `type_name`-Parameter akzeptiert einen String-Namen (z.B. `"related_to"`, `"duplicate_of"`) als Alternative zur numerischen `type_id` |
+| `add_relationship` | Beziehung zwischen zwei Issues erstellen; optionaler `type_name`-Parameter akzeptiert einen String-Namen (z.B. `"related_to"`, `"duplicate_of"`) als Alternative zur numerischen `type_id`; `response: "short"` liefert nur das Quell-Issue und die neue Beziehung |
 | `remove_relationship` | Beziehung von einem Issue entfernen (die `id` aus dem Beziehungsobjekt verwenden, nicht die type-ID) |
 
 ### Beobachter

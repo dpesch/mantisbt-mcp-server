@@ -73,6 +73,8 @@ Practical examples of how to interact with MantisBT through Claude once the MCP 
 
 > "Add a private note to #512: customer reference AC-2291, do not disclose."
 
+> "Add a note to #1042 and attach the screenshot login-error.png from my desktop: the error appears right after login."
+
 > "Fix the typo in note #88 on issue #1042 — change 'version 2.0.3' to 'version 2.0.4'."
 
 > "Make note #89 on issue #1042 private."

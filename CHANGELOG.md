@@ -13,6 +13,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 + The server now announces its icon: `serverInfo` and `server.json` carry an `icons` entry, so MCP clients and the MCP registry can show it next to the server (#9070). The icon URL points at the `v1.21.0` tag on GitHub and resolves once that release is published.
 
++ `add_note` accepts `files`: screenshots, logs or other files are sent along with the note and attached to the note itself, so MantisBT shows them under the comment instead of only in the issue's file list. Each entry takes `file_path` or `content` + `filename` with the same rules as `upload_file`; at most 10 files per note. The response lists them in `attached_files` (#9079).
 + `add_relationship` accepts `response: "short"`: instead of the whole source issue with its history, it returns only `id`, `summary`, `view_url` and the new relationship. The default stays `"full"` and changes to `"short"` in 2.0.0, as for `create_issue` and `update_issue` (#9080).
 
 ### Fixed

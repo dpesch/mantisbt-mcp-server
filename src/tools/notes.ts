@@ -6,6 +6,7 @@ import { getVersionHint } from '../version-hint.js';
 import { firstIssue, type IssueEnvelope } from '../issue-envelope.js';
 import { deprecationNote } from '../deprecation.js';
 import { enrichIssue } from '../issue-enrich.js';
+import { createFileInputReader, fileInputFields, fileToolErrorText, type MantisFile } from '../file-input.js';
 
 function errorText(msg: string): string {
   const vh = getVersionHint();
@@ -15,15 +16,18 @@ function errorText(msg: string): string {
 }
 
 // Shared with update_issue (note parameter) — posts a note and returns it enriched with view_url.
+// Files sent along are attached to the note itself, not only to the issue (#9079).
 export async function postNote(
   client: MantisClient,
   issueId: number,
   text: string,
   viewState: 'public' | 'private',
+  files: MantisFile[] = [],
 ): Promise<MantisNote> {
   const body = {
     text,
     view_state: { name: viewState },
+    ...(files.length > 0 && { files }),
   };
   const [result, baseUrl] = await Promise.all([
     client.post<{ note: MantisNote }>(`issues/${issueId}/notes`, body),
@@ -110,8 +114,17 @@ export function verifyNoteEdits(edits: NotePatch[], notes: MantisNote[] | undefi
   });
 }
 
-/** @param searchAvailable search_issues is registered, so descriptions may point to it */
-export function registerNoteTools(server: McpServer, client: MantisClient, searchAvailable = false): void {
+export interface NoteToolOptions {
+  /** search_issues is registered, so descriptions may point to it (#9074). */
+  searchAvailable?: boolean;
+  /** MANTIS_UPLOAD_DIR and transport: the file_path rules for files on add_note, as for upload_file. */
+  uploadDir?: string;
+  transport?: 'stdio' | 'http';
+}
+
+export function registerNoteTools(server: McpServer, client: MantisClient, options: NoteToolOptions = {}): void {
+  const { searchAvailable = false } = options;
+  const readFileInput = createFileInputReader(options.uploadDir, options.transport);
 
   // ---------------------------------------------------------------------------
   // list_notes
@@ -165,11 +178,14 @@ Full UTF-8 text is supported. Markdown syntax is stored as-is — rendering depe
 
 Use view_state="private" to restrict the note to users with reporter-level access or higher; public notes are visible to all users who can view the issue.
 
+Use files to attach screenshots, logs or other files to the note itself — MantisBT then shows them under the note instead of only in the issue's file list. Each entry takes file_path (preferred, a local file) or content (Base64) + filename; content_type is optional. file_path is disabled over the HTTP transport unless MANTIS_UPLOAD_DIR is set, and always for requests with the caller's own MantisBT API key. The response then lists their names in attached_files. MantisBT refuses files when the user may not upload files or when the note needs moderation.
+
 Prerequisites: obtain issue_id from ${searchAvailable ? 'list_issues, get_issue, or search_issues' : 'list_issues or get_issue'}.`,
       inputSchema: z.object({
         issue_id: z.coerce.number().int().positive().describe('Numeric issue ID — use list_issues or get_issue to obtain issue IDs'),
         text: z.string().min(1).describe('Note text (minimum 1 character). Full UTF-8 including emoji is supported. Markdown is stored as-is.'),
         view_state: z.enum(['public', 'private']).default('public').describe('Visibility of the note: "public" (visible to all, default) or "private" (visible only to users with sufficient access level).'),
+        files: z.array(z.object(fileInputFields)).min(1).max(10).optional().describe('Files to attach to the note (at most 10): each with file_path, or content (Base64) + filename; content_type optional'),
       }),
       annotations: {
         readOnlyHint: false,
@@ -177,15 +193,17 @@ Prerequisites: obtain issue_id from ${searchAvailable ? 'list_issues, get_issue,
         idempotentHint: false,
       },
     },
-    async ({ issue_id, text, view_state }) => {
+    async ({ issue_id, text, view_state, files }) => {
       try {
-        const note = await postNote(client, issue_id, text, view_state);
+        // Read every file before the note is posted, so a bad entry adds nothing.
+        const mantisFiles = await Promise.all((files ?? []).map(readFileInput));
+        const note = await postNote(client, issue_id, text, view_state, mantisFiles);
+        const output = mantisFiles.length > 0 ? { ...note, attached_files: mantisFiles.map(f => f.name) } : note;
         return {
-          content: [{ type: 'text', text: JSON.stringify(note, null, 2) }],
+          content: [{ type: 'text', text: JSON.stringify(output, null, 2) }],
         };
       } catch (error) {
-        const msg = error instanceof Error ? error.message : String(error);
-        return { content: [{ type: 'text', text: errorText(msg) }], isError: true };
+        return { content: [{ type: 'text', text: fileToolErrorText(error, errorText) }], isError: true };
       }
     }
   );

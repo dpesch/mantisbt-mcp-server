@@ -1132,6 +1132,49 @@ Adds a note visible only to developers and managers.
 
 ---
 
+### Add a note with a screenshot
+
+Adds a note and attaches files to the note itself, so MantisBT shows them under the comment instead of only in the issue's file list.
+
+**Tool:** `add_note`
+
+**Parameters:**
++ `issue_id` — numeric issue ID
++ `text` — note content
++ `files` — list of files; each with `file_path` (preferred, a local file) or `content` (Base64) + `filename`, optionally `content_type`
+
+`file_path` follows the same rules as for `upload_file`: disabled over HTTP unless `MANTIS_UPLOAD_DIR` is set, and for requests with the caller's own MantisBT API key.
+
+**Request:**
+
+```json
+{
+  "issue_id": 1042,
+  "text": "Error after login, see screenshot.",
+  "files": [
+    { "file_path": "/home/jdoe/screenshots/login-error.png", "content_type": "image/png" }
+  ]
+}
+```
+
+**Response:**
+
+```json
+{
+  "id": 91,
+  "reporter": { "id": 7, "name": "jdoe" },
+  "text": "Error after login, see screenshot.",
+  "view_state": { "id": 10, "name": "public" },
+  "created_at": "2024-11-05T14:10:00+00:00",
+  "view_url": "https://mantis.example.com/view.php?id=1042#bugnote91",
+  "attached_files": ["login-error.png"]
+}
+```
+
+> **Note:** MantisBT refuses files when the user may not upload files or when the note needs moderation.
+
+---
+
 ### Delete a note
 
 Permanently removes a note from an issue.
@@ -1366,6 +1409,7 @@ Links issue A as a duplicate of issue B.
 + `issue_id` — ID of the duplicate issue (A)
 + `target_id` — ID of the original issue (B)
 + `type_name` — `"duplicate_of"`
++ `response` — _(optional)_ `"short"`: only the source issue and the new relationship. The default `"full"` returns the whole source issue including its history; it changes to `"short"` in 2.0.0.
 
 **Request:**
 
@@ -1373,7 +1417,8 @@ Links issue A as a duplicate of issue B.
 {
   "issue_id": 1055,
   "target_id": 1042,
-  "type_name": "duplicate_of"
+  "type_name": "duplicate_of",
+  "response": "short"
 }
 ```
 
@@ -1381,9 +1426,14 @@ Links issue A as a duplicate of issue B.
 
 ```json
 {
-  "id": 5,
-  "issue": { "id": 1055 },
-  "type": { "id": 0, "name": "duplicate of" }
+  "id": 1055,
+  "summary": "Login fails after password reset",
+  "view_url": "https://mantis.example.com/view.php?id=1055",
+  "relationship": {
+    "id": 5,
+    "type": { "id": 0, "name": "duplicate-of", "label": "duplicate of" },
+    "issue": { "id": 1042, "summary": "Session token not refreshed" }
+  }
 }
 ```
 
@@ -1399,6 +1449,7 @@ Creates a non-directional "related to" link between two issues.
 + `issue_id` — numeric issue ID
 + `target_id` — numeric ID of the related issue
 + `type_name` — `"related_to"`
++ `response` — _(optional)_ `"short"`: only the source issue and the new relationship. The default `"full"` returns the whole source issue including its history; it changes to `"short"` in 2.0.0.
 
 **Request:**
 
@@ -1406,7 +1457,8 @@ Creates a non-directional "related to" link between two issues.
 {
   "issue_id": 1042,
   "target_id": 1038,
-  "type_name": "related_to"
+  "type_name": "related_to",
+  "response": "short"
 }
 ```
 
@@ -1414,9 +1466,14 @@ Creates a non-directional "related to" link between two issues.
 
 ```json
 {
-  "id": 6,
-  "issue": { "id": 1042 },
-  "type": { "id": 1, "name": "related to" }
+  "id": 1042,
+  "summary": "Session token not refreshed",
+  "view_url": "https://mantis.example.com/view.php?id=1042",
+  "relationship": {
+    "id": 6,
+    "type": { "id": 1, "name": "related-to", "label": "related to" },
+    "issue": { "id": 1038, "summary": "Token refresh endpoint missing" }
+  }
 }
 ```
 
@@ -1432,6 +1489,7 @@ Marks issue A as blocking issue B (B cannot proceed until A is done). The direct
 + `issue_id` — ID of the blocking issue (A)
 + `target_id` — ID of the blocked issue (B)
 + `type_name` — `"child_of"` (A blocks B; alias `"blocks"`) or `"parent_of"` (A depends on B; alias `"depends_on"`)
++ `response` — _(optional)_ `"short"`: only the source issue and the new relationship. The default `"full"` returns the whole source issue including its history; it changes to `"short"` in 2.0.0.
 
 **Example — A blocks B:**
 
@@ -1441,7 +1499,8 @@ Marks issue A as blocking issue B (B cannot proceed until A is done). The direct
 {
   "issue_id": 1038,
   "target_id": 1042,
-  "type_name": "child_of"
+  "type_name": "child_of",
+  "response": "short"
 }
 ```
 
@@ -1449,9 +1508,14 @@ Marks issue A as blocking issue B (B cannot proceed until A is done). The direct
 
 ```json
 {
-  "id": 7,
-  "issue": { "id": 1038 },
-  "type": { "id": 3, "name": "child of" }
+  "id": 1038,
+  "summary": "Token refresh endpoint missing",
+  "view_url": "https://mantis.example.com/view.php?id=1038",
+  "relationship": {
+    "id": 7,
+    "type": { "id": 3, "name": "child-of", "label": "child of" },
+    "issue": { "id": 1042, "summary": "Session token not refreshed" }
+  }
 }
 ```
 
