@@ -1,0 +1,89 @@
+name: Release
+
+# Publishes a version tag to npm and creates the GitHub release (#8873).
+#
+# npm trusts this repository and this file name ("Trusted Publisher" in the
+# package settings), so there is no npm token. Renaming the file breaks the
+# release until npm knows the new name.
+#
+# Codeberg mirrors the tag to GitHub, sometimes with a delay. If the run does
+# not start by itself: Actions → Release → Run workflow → choose the tag.
+# Repeating a run is safe, it skips what already exists.
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  npm:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # proves to npm which workflow is publishing
+
+    steps:
+      - uses: actions/checkout@v6
+
+      # Trusted publishing needs npm 11.5.1 or newer, which Node.js 24 brings
+      # along. No cache in release builds, as npm recommends.
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      # RELEASE_TAG makes this the one build that reports its plain version;
+      # every other build is marked -dev (scripts/write-build-info.mjs), and
+      # npm publish refuses those (prepublishOnly).
+      - name: Build
+        run: npm run build
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+
+      - name: Publish to npm
+        run: |
+          PKG="$(node -p 'const p = require("./package.json"); p.name + "@" + p.version')"
+          if [ -n "$(npm view "$PKG" version 2>/dev/null)" ]; then
+            echo "${PKG} is already published — skipping"
+          else
+            npm publish --access public
+          fi
+
+  github-release:
+    needs: npm
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # creates the release
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "GitHub release ${TAG} exists — skipping"
+          else
+            node scripts/release-notes.mjs "$TAG" > "$RUNNER_TEMP/notes.md"
+            gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+          fi

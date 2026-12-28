@@ -16,6 +16,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 ### Changed
 
 + `update_issue`: assigning a new issue that has no handler yet also moves it to "assigned", as the MantisBT web interface does. The project settings `auto_set_status_to_assigned` and `bug_assigned_status` and the status workflow apply; a `status` in the same call always wins. If MantisBT rejects the status, the issue is still assigned and the response contains `status_error` (#9085).
++ The npm package is now published from GitHub Actions through npm's trusted publishing and carries a provenance attestation: npm shows the commit and the workflow a version was built from, and `npm audit signatures` verifies it (#8873).
 
 ### Fixed
 

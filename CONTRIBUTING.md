@@ -56,7 +56,7 @@ Pull requests are welcome on [Codeberg](https://codeberg.org/dpesch/mantisbt-mcp
 
 ## Release process
 
-Releases are published automatically by the Gitea CI pipeline when a version tag is pushed. The pipeline runs tests, builds the project, publishes to npm, and creates releases on Codeberg and GitHub.
+Releases are published automatically when a version tag is pushed. Codeberg (`.gitea/workflows/ci.yml`) runs the tests and creates the Codeberg release. GitHub (`.github/workflows/release.yml`) receives the tag through the mirror, runs the tests, publishes to npm and creates the GitHub release. npm accepts the package through [trusted publishing](https://docs.npmjs.com/trusted-publishers), so there is no npm token.
 
 To trigger a release, bump the version in `package.json` and `server.json`, update `CHANGELOG.md`, commit, and push a tag:
 
