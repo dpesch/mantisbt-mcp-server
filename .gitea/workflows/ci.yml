@@ -1,0 +1,82 @@
+name: CI / Release
+
+on:
+  push:
+    branches: [main]
+    tags:
+      - 'v*'
+  pull_request:
+    branches: [main]
+
+jobs:
+  ci:
+    runs-on: codeberg-small
+    if: |
+      github.event_name == 'pull_request' ||
+      startsWith(github.ref, 'refs/tags/') ||
+      !startsWith(github.event.head_commit.message, 'chore: release')
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+  # npm and the GitHub release: .github/workflows/release.yml, because npm's
+  # trusted publishing does not support Codeberg (#8873). Never create the
+  # GitHub release from here: if the mirror has not delivered the tag yet,
+  # GitHub creates it itself, on an old commit.
+  release:
+    runs-on: codeberg-small
+    needs: ci
+    if: startsWith(github.ref, 'refs/tags/v')
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # Skipped when the release exists, so a re-run is always safe.
+      #
+      # --fail-with-body is essential: without it curl exits 0 on 401/404, so a
+      # rejected request looks exactly like a successful one and the release
+      # silently never appears (happened with the GitHub step in v1.12.0).
+      - name: Create Codeberg release
+        env:
+          TAG: ${{ github.ref_name }}
+          TOKEN: ${{ secrets.GITEA_TOKEN }}
+        run: |
+          API="https://codeberg.org/api/v1/repos/dpesch/mantisbt-mcp-server/releases"
+          STATUS="$(curl -sS -o /dev/null -w '%{http_code}' "${API}/tags/${TAG}")"
+          case "$STATUS" in
+            200) echo "Release ${TAG} exists — skipping"; exit 0 ;;
+            404) ;;
+            *) echo "::error::Codeberg release lookup returned HTTP ${STATUS}"; exit 1 ;;
+          esac
+
+          node scripts/release-notes.mjs "$TAG" > /tmp/release_notes.md
+          curl --fail-with-body -sS -X POST "$API" \
+            -H "Authorization: token ${TOKEN}" \
+            -H "Content-Type: application/json" \
+            -d "$(jq -n \
+              --arg tag "$TAG" \
+              --rawfile body /tmp/release_notes.md \
+              '{tag_name: $tag, name: $tag, body: $body, draft: false, prerelease: false}')"
