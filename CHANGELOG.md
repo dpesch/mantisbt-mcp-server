@@ -7,6 +7,14 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Added
+
++ The npm package additionally contains the server as a single file: `dist/bundle.mjs` includes all required dependencies and runs with plain `node`, without `node_modules`. It needs `dist/build-info.json` next to it; the licenses of the included packages are in `dist/THIRD-PARTY-LICENSES.txt`. The file is meant for the Claude Code plugin — nothing changes for `npx` and npm installations, which keep running `dist/index.js`. Semantic search still needs `@huggingface/transformers`, which is not part of the bundle (#9117).
+
+---
+
 ## [1.21.0] – 2026-12-20
 
 ### Added

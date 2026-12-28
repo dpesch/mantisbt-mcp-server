@@ -33,6 +33,14 @@ export MANTIS_API_KEY="your-api-token"
 node dist/index.js
 ```
 
+### Bundled server
+
+`npm run build` also writes `dist/bundle.mjs`, the server with all required dependencies in one file, and `dist/THIRD-PARTY-LICENSES.txt` (`scripts/bundle.mjs`, Rolldown). The Claude Code plugin ships these files. `npm run dev` does not update them.
+
++ `rolldown` is pinned to an exact version, so an update never changes the bundle unnoticed. `tests/bundle.test.ts` starts the bundle in a folder without `node_modules`.
++ `@huggingface/transformers` stays outside the bundle because it is optional.
++ The build fails when a bundled package has no license file or an import cannot be resolved.
+
 ## Pull Requests
 
 1. Fork the repository

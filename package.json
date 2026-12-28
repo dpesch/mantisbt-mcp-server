@@ -31,7 +31,7 @@
   },
   "type": "module",
   "scripts": {
-    "build": "tsc -p tsconfig.build.json && node scripts/write-build-info.mjs",
+    "build": "tsc -p tsconfig.build.json && node scripts/bundle.mjs && node scripts/write-build-info.mjs",
     "typecheck": "tsc --noEmit",
     "start": "node dist/index.js",
     "dev": "node scripts/write-build-info.mjs && tsc -p tsconfig.build.json --watch",
@@ -61,6 +61,7 @@
     "@huggingface/transformers": "^4.3.0",
     "@types/node": "^22.20.4",
     "@vitest/coverage-v8": "^5.1.0",
+    "rolldown": "1.6.0",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "vitest": "^5.1.0"
