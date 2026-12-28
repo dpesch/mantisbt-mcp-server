@@ -13,6 +13,14 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 + The npm package additionally contains the server as a single file: `dist/bundle.mjs` includes all required dependencies and runs with plain `node`, without `node_modules`. It needs `dist/build-info.json` next to it; the licenses of the included packages are in `dist/THIRD-PARTY-LICENSES.txt`. The file is meant for the Claude Code plugin — nothing changes for `npx` and npm installations, which keep running `dist/index.js`. Semantic search still needs `@huggingface/transformers`, which is not part of the bundle (#9117).
 
+### Fixed
+
++ Configuration and connection problems are named as such: an invalid `MANTIS_BASE_URL` is reported before any request is sent, and instead of `fetch failed` the error says whether the host name, the connection, the TLS certificate or a timeout is the cause. If the server answers with a web page instead of JSON, the error points at `MANTIS_BASE_URL` (#9084).
+
+### Security
+
++ Error messages no longer reveal credentials: an API key containing a line break and a user name and password in `MANTIS_BASE_URL` were quoted in full in the error text, which also reaches the language model (#9084).
+
 ---
 
 ## [1.21.0] – 2026-12-20

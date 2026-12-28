@@ -1,4 +1,5 @@
 import { requestContext } from './context.js';
+import { rethrowNetworkError } from './network-error.js';
 import { parseVersion, compareVersions } from './version-hint.js';
 
 // ---------------------------------------------------------------------------
@@ -152,6 +153,13 @@ export class MantisClient {
         'Missing MantisBT API key. Set MANTIS_API_KEY in the environment or provide it in your HTTP request.'
       );
     }
+    // fetch would reject such a key with a message that quotes it (#9084)
+    if (/[^\t\x20-\x7e\x80-\xff]/.test(apiKey)) {
+      throw new Error(
+        'The MantisBT API key contains characters that are not allowed, such as a line break or a typographic character. ' +
+        'Copy the token from MantisBT again and check MANTIS_API_KEY.'
+      );
+    }
     return { ...this.defaults, apiKey };
   }
 
@@ -214,7 +222,7 @@ export class MantisClient {
         headers: await this.headers(bearer),
         body: payload,
         signal: AbortSignal.timeout(MantisClient.TIMEOUT_MS),
-      });
+      }).catch(rethrowNetworkError);
       const version = parseVersion(response.headers.get('X-Mantis-Version') ?? '');
       if (version) this.serverVersion = version;
       const outdatedBare = !bearer && this.serverVersionAtLeast(BEARER_MIN_VERSION);
@@ -234,9 +242,17 @@ export class MantisClient {
       if (response.status === 204) {
         return undefined as T;
       }
-      const text = await response.text();
+      const text = await response.text().catch(rethrowNetworkError);
       if (!text) return undefined as T;
-      return JSON.parse(text) as T;
+      try {
+        return JSON.parse(text) as T;
+      } catch {
+        // The parser quotes the text, which may be any page of that host
+        throw new Error(
+          'MantisBT answered with no JSON, probably a web page. Check that MANTIS_BASE_URL is the address of the ' +
+          'MantisBT installation; without URL rewriting, set MANTIS_USE_INDEX_PHP=true.'
+        );
+      }
     }
 
     let message = response.statusText;

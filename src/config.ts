@@ -70,8 +70,15 @@ let cachedDotEnvLocal: Promise<void> | null = null;
  * promise (not a boolean) also makes concurrent callers share one read.
  */
 function loadDotEnvLocal(): Promise<void> {
-  if (!cachedDotEnvLocal) cachedDotEnvLocal = readDotEnvLocal();
+  if (!cachedDotEnvLocal) cachedDotEnvLocal = readDotEnvLocal().then(trimCredentials);
   return cachedDotEnvLocal;
+}
+
+/** Drops whitespace pasted around the credentials, so every reader of these variables sees one value. */
+function trimCredentials(): void {
+  for (const name of ['MANTIS_BASE_URL', 'MANTIS_API_KEY']) {
+    if (process.env[name] !== undefined) process.env[name] = process.env[name].trim();
+  }
 }
 
 async function readDotEnvLocal(): Promise<void> {
@@ -169,6 +176,20 @@ function readNonCredentialConfig(): StartupConfig {
   };
 }
 
+/** Rejects an unusable MANTIS_BASE_URL without quoting it: the value may hold credentials. */
+function assertValidBaseUrl(baseUrl: string): void {
+  if (!/^https?:\/\//i.test(baseUrl) || !URL.canParse(baseUrl)) {
+    throw new Error(
+      'Invalid MantisBT configuration: MANTIS_BASE_URL is not a valid URL. ' +
+      'It has to start with https:// or http://, e.g. https://mantis.example.com.'
+    );
+  }
+  const { username, password } = new URL(baseUrl);
+  if (username || password) {
+    throw new Error('Invalid MantisBT configuration: MANTIS_BASE_URL must not contain a user name or password.');
+  }
+}
+
 /**
  * Resolves index.php routing from MANTIS_USE_INDEX_PHP and the shape of
  * MANTIS_BASE_URL. An explicitly set env var always wins; the URL suffix is
@@ -263,6 +284,7 @@ export async function getConfig(): Promise<MantisConfig> {
       `Set the environment variable${missing.length > 1 ? 's' : ''} ${missing.join(' and ')}.`
     );
   }
+  assertValidBaseUrl(baseUrl);
 
   cachedConfig = {
     baseUrl: normalizeBaseUrl(baseUrl),

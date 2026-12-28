@@ -435,6 +435,14 @@ describe('getStartupConfig() – directories per instance (#8625)', () => {
 
   const instance = () => instanceDirName('https://mantis.example.com', 'key');
 
+  it('ignores whitespace around the credentials', async () => {
+    const plain = (await (await freshGetStartupConfig())()).cacheDir;
+    vi.stubEnv('MANTIS_BASE_URL', ` ${process.env.MANTIS_BASE_URL} `);
+    vi.stubEnv('MANTIS_API_KEY', `${process.env.MANTIS_API_KEY}\n`);
+
+    expect((await (await freshGetStartupConfig())()).cacheDir).toBe(plain);
+  });
+
   it('puts metadata cache and search index into the instance folder', async () => {
     vi.stubEnv('MANTIS_CACHE_DIR', '/cache');
 

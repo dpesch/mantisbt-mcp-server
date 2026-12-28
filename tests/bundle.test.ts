@@ -2,12 +2,12 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { listen } from './helpers/listen.js';
 
 // ---------------------------------------------------------------------------
 // Bundled server (#9117): dist/bundle.mjs has to run from a folder without
@@ -43,12 +43,6 @@ async function withServer<T>(args: string[], extraEnv: Record<string, string>, u
 
 const withBundle = <T>(extraEnv: Record<string, string>, use: (client: Client) => Promise<T>) =>
   withServer([join(appDir, 'bundle.mjs')], extraEnv, use);
-
-/** Starts listening on a free local port and returns it. */
-async function listen(server: Server): Promise<number> {
-  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-  return (server.address() as AddressInfo).port;
-}
 
 const textOf = (result: unknown) => (result as { content: Array<{ text: string }> }).content[0]!.text;
 
