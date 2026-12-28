@@ -25,6 +25,8 @@ interface Mantis {
   /** Error message MantisBT answers with when a PATCH sets the status. */
   rejectStatus?: string;
   rejectNote?: boolean;
+  /** Project the issue is in after POST /move. */
+  moveTo?: { id: number; name: string };
 }
 
 let mantis: Mantis;
@@ -48,6 +50,7 @@ function serve(input: string, init: RequestInit): Response {
   if (init.method === 'POST' && url.pathname.endsWith('/notes')) {
     return mantis.rejectNote ? makeResponse(403, '{"message":"no notes"}') : makeResponse(201, '{"note":{"id":5,"text":"Why?"}}');
   }
+  if (init.method === 'POST' && url.pathname.endsWith('/move')) mantis.issue['project'] = mantis.moveTo;
   if (init.method === 'PATCH') {
     const patch = JSON.parse(init.body as string) as Record<string, unknown>;
     patches.push(patch);
@@ -301,6 +304,22 @@ describe('update_issue – "feedback" together with a note', () => {
     expect(writes).toEqual(['PATCH', 'POST']);
   });
 
+  // The note must not go out while the issue is still visible to more people.
+  it('changes the visibility before it adds the note', async () => {
+    await update({ fields: { status: { id: 20 }, view_state: { name: 'private' } }, note: 'Why?' });
+
+    expect(writes).toEqual(['PATCH', 'POST']);
+  });
+
+  it('adds no note when the new visibility is rejected', async () => {
+    mantis.rejectStatus = 'Access denied';
+
+    const result = await update({ fields: { status: { id: 20 }, view_state: { name: 'private' } }, note: 'Why?' });
+
+    expect(result.isError).toBe(true);
+    expect(writes).toEqual(['PATCH']);
+  });
+
   it('changes the status although the note fails, and says so', async () => {
     mantis.rejectNote = true;
 
@@ -324,6 +343,31 @@ describe('update_issue – "feedback" together with a note', () => {
     Object.assign(mantis, { rejectNote: true, rejectStatus: 'Access denied' });
 
     expect((await ask()).isError).toBe(true);
+  });
+});
+
+describe('update_issue – automation and the other steps', () => {
+  const gets = () => vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'GET').map(([url]) => new URL(url as string).pathname);
+
+  it('looks nothing up when a call has no fields', async () => {
+    const result = await update({ note: 'Why?', add_monitors: ['jsmith'] });
+
+    expect(result.isError).toBeUndefined();
+    expect(patches).toEqual([]);
+    expect(configUrls).toEqual([]);
+  });
+
+  it.each([
+    [{ handler: { id: 2 } }, { handler: { id: 2 }, status: { id: 50 } }],
+    [{ status: { id: 80 } }, { status: { id: 80 }, resolution: { id: 20 } }],
+  ])('uses the settings of the target project after a move: %j', async (fields, expected) => {
+    mantis.moveTo = { id: 9, name: 'Target' };
+
+    await update({ move_to_project: { id: 9 }, fields });
+
+    expect(patches).toEqual([expected]);
+    expect(configUrls.map(url => url.searchParams.get('project_id'))).toEqual(['9']);
+    expect(gets().filter(path => path.endsWith('/issues/42'))).toEqual([]);
   });
 });
 

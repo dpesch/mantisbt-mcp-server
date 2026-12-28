@@ -21,6 +21,7 @@ Tool-orientierte Rezepte für den MantisBT MCP Server – jedes Rezept zeigt gen
   + [Gespeicherten Filter anwenden](#gespeicherten-filter-anwenden)
   + [Issues je Status, Bearbeiter, Priorität oder Kategorie zählen](#issues-je-status-bearbeiter-priorität-oder-kategorie-zählen)
   + [Issue erstellen](#issue-erstellen)
+  + [Statuswechsel wie in der Weboberfläche](#statuswechsel-wie-in-der-weboberfläche)
   + [Issue schließen (Status + Auflösung)](#issue-schließen-status--auflösung)
   + [Issue auflösen mit Begründungs-Notiz (ein Aufruf)](#issue-auflösen-mit-begründungs-notiz-ein-aufruf)
   + [Kurze Antwort statt des ganzen Issues](#kurze-antwort-statt-des-ganzen-issues)
@@ -767,7 +768,7 @@ Die Weboberfläche von MantisBT passt bei einem Statuswechsel weitere Felder an,
 | Bearbeiter für ein Issue ohne Bearbeiter gesetzt, Status unter »zugewiesen« | Status »zugewiesen«, sofern das Projekt `auto_set_status_to_assigned` nutzt und der Workflow es erlaubt |
 | Erledigt oder geschlossen ohne Lösung | Lösung »erledigt« (`fixed`) bzw. »Duplikat«, wenn das Issue als Duplikat verknüpft ist |
 | Wiedereröffnet, also von erledigt auf »Rückmeldung« oder niedriger | Lösung »wiedereröffnet« |
-| Status »Rückmeldung« zusammen mit `note` | Nichts, aber die Notiz kommt zuerst: Mit `reassign_on_feedback` würde MantisBT »Rückmeldung« sonst sofort beenden |
+| Status »Rückmeldung« zusammen mit `note` | Nichts, aber die Notiz kommt zuerst: Mit `reassign_on_feedback` würde MantisBT »Rückmeldung« sonst sofort beenden. Ändert der Aufruf auch `view_state`, geht die Sichtbarkeit vor und die Notiz kommt zuletzt |
 
 Übergebene Werte haben immer Vorrang. Es gelten die Einstellungen des Projekts, in dem das Issue liegt; lassen sie sich nicht lesen, werden nur die übergebenen Felder gesendet. `dry_run` zeigt die ergänzten Werte. Lehnt MantisBT den Status »zugewiesen« ab, wird das Issue trotzdem zugewiesen und die Antwort enthält `status_error`.
 

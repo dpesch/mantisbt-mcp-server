@@ -743,7 +743,7 @@ The "fields" object accepts any combination of:
 - notes: [{ id: <note_id>, text?: "<new text>", view_state?: "public"|"private" }]  (edits existing notes; note IDs come from get_issue. An omitted view_state keeps the note's current visibility. To add a new note use the "note" parameter or add_note.)
 
 ${automate
-  ? 'As in the MantisBT web interface, a missing resolution follows the status: "fixed" (or "duplicate" for a duplicate) when resolving or closing an issue that has none, "reopened" when reopening. Set resolution yourself for any other outcome, e.g. "won\'t fix".'
+  ? 'As in the MantisBT web interface, a missing resolution follows the status: "fixed" (or "duplicate" for a duplicate) when resolving or closing an issue that has none, "reopened" when a resolved issue goes back to "feedback" or lower (bug_reopen_status). Set resolution yourself for any other outcome, e.g. "won\'t fix".'
   : 'Important: when resolving an issue, always set BOTH status and resolution to avoid leaving resolution as "open".'}
 
 Use the optional "note" parameter to append a note in the same call (e.g. the reason for a status change) — no separate add_note call needed. For a note without field changes use add_note.
@@ -754,7 +754,7 @@ Use "add_monitors" / "remove_monitors" (lists of MantisBT login names) to change
 
 The response is the updated issue. With response: "short" it holds only id, summary, status, resolution, updated_at, view_url and the fields that were changed (project after a move; custom_fields and notes narrowed to the changed entries; an appended note as { id, view_url }) — use it for routine changes. Default is "full"; it changes to "short" in ${REMOVAL_VERSION}.
 
-Steps run in order: move, fields, monitors, note${automate ? ' (the note runs before the fields when the status changes to "feedback" and MantisBT would otherwise end that status because of the note)' : ''}. If the move fails, no other step runs. Once one step succeeded, a later failure is reported inline ("fields_error" when the fields could not be changed after a move or note, "status_error" when an issue was assigned but its status could not follow, "notes_error" when a note edit was not applied, "monitors_error", "note_error") instead of failing the call — do not retry the steps that went through. Only if every requested step failed is the call an error.`,
+Steps run in order: move, fields, monitors, note${automate ? ' (the note runs before the fields when the status changes to "feedback" and MantisBT would otherwise end that status because of the note, unless view_state changes in the same call)' : ''}. If the move fails, no other step runs. Once one step succeeded, a later failure is reported inline ("fields_error" when the fields could not be changed after a move or note, "status_error" when an issue was assigned but its status could not follow, "notes_error" when a note edit was not applied, "monitors_error", "note_error") instead of failing the call — do not retry the steps that went through. Only if every requested step failed is the call an error.`,
       inputSchema: z.object({
         issue_id: issueIdSchema.optional().describe('Numeric issue ID to update (required)'),
         id: issueIdSchema.optional().describe(deprecatedIssueParam('id')),
@@ -860,7 +860,9 @@ Steps run in order: move, fields, monitors, note${automate ? ' (the note runs be
             return { failure: messageOf(noteError) };
           }
         };
-        const earlyNote = note !== undefined && automation.noteFirst ? await addNote(note) : undefined;
+        // A changed visibility has to apply before the note goes out, so it keeps the usual order
+        const noteFirst = automation.noteFirst && fieldChanges.view_state === undefined;
+        const earlyNote = note !== undefined && noteFirst ? await addNote(note) : undefined;
 
         let patched: MantisIssue | undefined;
         let fieldsFailure: string | undefined;

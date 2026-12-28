@@ -21,6 +21,7 @@ Tool-oriented recipes for the MantisBT MCP server — each recipe shows exactly 
   + [Apply a saved filter](#apply-a-saved-filter)
   + [Count issues per status, handler, priority or category](#count-issues-per-status-handler-priority-or-category)
   + [Create an issue](#create-an-issue)
+  + [Status changes as in the web interface](#status-changes-as-in-the-web-interface)
   + [Close an issue (status + resolution)](#close-an-issue-status--resolution)
   + [Resolve an issue with a reason note (single call)](#resolve-an-issue-with-a-reason-note-single-call)
   + [Get a short response instead of the whole issue](#get-a-short-response-instead-of-the-whole-issue)
@@ -767,7 +768,7 @@ The MantisBT web interface adjusts further fields when the status changes, the R
 | Handler set on an issue without one, status below "assigned" | Status "assigned", if the project uses `auto_set_status_to_assigned` and the workflow allows it |
 | Resolved or closed without a resolution | Resolution "fixed", or "duplicate" if the issue is linked as a duplicate |
 | Reopened, i.e. from resolved to "feedback" or lower | Resolution "reopened" |
-| Status "feedback" together with `note` | Nothing, but the note is added first: with `reassign_on_feedback`, MantisBT would otherwise end "feedback" right away |
+| Status "feedback" together with `note` | Nothing, but the note is added first: with `reassign_on_feedback`, MantisBT would otherwise end "feedback" right away. If the call also changes `view_state`, the visibility goes first and the note last |
 
 Values you pass always win. The settings of the issue's project apply; if they cannot be read, only the given fields are sent. `dry_run` shows the added values. If MantisBT rejects the status "assigned", the issue is still assigned and the response contains `status_error`.
 

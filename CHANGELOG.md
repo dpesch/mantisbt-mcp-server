@@ -19,7 +19,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 + `update_issue` adjusts status and resolution along with a change, as the MantisBT web interface does (#9085, #9127). The settings of the issue's project apply, and values passed in the call always win:
   + Assigning an issue that has no handler yet moves it from a lower status to "assigned". If MantisBT rejects the status, the issue is still assigned and the response contains `status_error`.
   + Resolving or closing an issue without a resolution sets "fixed", or "duplicate" if it is linked as a duplicate. Reopening sets "reopened".
-  + With the status "feedback" and a `note` in one call, the note is added first where MantisBT would otherwise end "feedback" right away (`reassign_on_feedback`).
+  + With the status "feedback" and a `note` in one call, the note is added first where MantisBT would otherwise end "feedback" right away (`reassign_on_feedback`). If the call also changes `view_state`, the visibility is changed before the note is added.
 + The npm package is now published from GitHub Actions through npm's trusted publishing and carries a provenance attestation: npm shows the commit and the workflow a version was built from, and `npm audit signatures` verifies it (#8873).
 
 ### Fixed
