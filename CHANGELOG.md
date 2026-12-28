@@ -13,6 +13,10 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 + The npm package additionally contains the server as a single file: `dist/bundle.mjs` includes all required dependencies and runs with plain `node`, without `node_modules`. It needs `dist/build-info.json` next to it; the licenses of the included packages are in `dist/THIRD-PARTY-LICENSES.txt`. The file is meant for the Claude Code plugin — nothing changes for `npx` and npm installations, which keep running `dist/index.js`. Semantic search still needs `@huggingface/transformers`, which is not part of the bundle (#9117).
 
+### Changed
+
++ `update_issue`: assigning a new issue that has no handler yet also moves it to "assigned", as the MantisBT web interface does. The project settings `auto_set_status_to_assigned` and `bug_assigned_status` and the status workflow apply; a `status` in the same call always wins. If MantisBT rejects the status, the issue is still assigned and the response contains `status_error` (#9085).
+
 ### Fixed
 
 + Configuration and connection problems are named as such: an invalid `MANTIS_BASE_URL` is reported before any request is sent, and instead of `fetch failed` the error says whether the host name, the connection, the TLS certificate or a timeout is the cause. If the server answers with a web page instead of JSON, the error points at `MANTIS_BASE_URL` (#9084).

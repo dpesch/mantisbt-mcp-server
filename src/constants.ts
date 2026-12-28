@@ -54,6 +54,10 @@ export const RELATIONSHIP_NAME_TO_ID: Record<string, number> = {
 // below this value are considered open (new/feedback/acknowledged/confirmed/assigned).
 export const MANTIS_RESOLVED_STATUS_ID = 80;
 
+/** MantisBT defaults of bug_submit_status and bug_assigned_status. */
+export const MANTIS_NEW_STATUS_ID = 10;
+export const MANTIS_ASSIGNED_STATUS_ID = 50;
+
 // ---------------------------------------------------------------------------
 // Canonical English enum names for standard MantisBT installations.
 // Keyed by the enum group name (without _enum_string suffix).

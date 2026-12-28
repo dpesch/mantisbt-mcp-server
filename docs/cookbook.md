@@ -934,6 +934,8 @@ Changes the handler (assignee) of an existing issue.
 }
 ```
 
+> **Note:** If the issue is new and has no handler yet, it also moves to "assigned", as in the MantisBT web interface. The project settings `auto_set_status_to_assigned` and `bug_assigned_status` and the status workflow apply. Pass `fields.status` to set another status instead. If MantisBT rejects the status, the issue is still assigned and the response contains `status_error`.
+
 ---
 
 ### Set fix version

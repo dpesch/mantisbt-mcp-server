@@ -6,9 +6,9 @@ import { enrichIssue } from '../issue-enrich.js';
 import { MetadataCache } from '../cache.js';
 import type { MantisIdName, MantisIssue, MantisUser, MantisPaginatedIssues } from '../types.js';
 import { getVersionHint } from '../version-hint.js';
-import { MANTIS_CANONICAL_ENUM_NAMES, MANTIS_RESOLVED_STATUS_ID, resolveEnumId } from '../constants.js';
+import { MANTIS_ASSIGNED_STATUS_ID, MANTIS_CANONICAL_ENUM_NAMES, MANTIS_NEW_STATUS_ID, MANTIS_RESOLVED_STATUS_ID, resolveEnumId } from '../constants.js';
 import { dateFilterSchema, matchesDateFilter, hasDateFilter, type DateFilter } from '../date-filter.js';
-import { fetchIssueEnumsWithCache, parseEnumString } from './config.js';
+import { fetchIssueEnumsWithCache, nextStatuses, readConfigOptions } from './config.js';
 import { postNote, noteEditsSchema, prepareNoteEdits, verifyNoteEdits } from './notes.js';
 import { applyMonitorChanges } from './monitors.js';
 import { firstIssue, type IssueEnvelope } from '../issue-envelope.js';
@@ -645,15 +645,17 @@ For the handler, prefer the username field (resolved server-side) over handler_i
     if (!match) return error;
     let allowed = '';
     try {
-      const result = await client.get<{ configs?: Array<{ value?: Record<string, string> }> }>('config', { 'option[0]': 'status_enum_workflow' });
-      const targets = parseEnumString(result.configs?.[0]?.value?.[match[1]!] ?? '');
+      const { status_enum_workflow: workflow } = await readConfigOptions(client, ['status_enum_workflow']);
+      const targets = nextStatuses(workflow, match[1]!) ?? [];
       if (targets.length > 0) {
         allowed = ` Allowed next statuses: ${targets.map(({ id, name }) => `${name} (${id})`).join(', ')}.`;
       }
     } catch {
       // Without the list the hint still names the workflow
     }
-    return new Error(`${error.message}${allowed} Status changes follow the status_enum_workflow configuration (readable with get_config); go through an allowed status first.`);
+    // Same error object: callers tell answers from MantisBT by MantisApiError
+    error.message += `${allowed} Status changes follow the status_enum_workflow configuration (readable with get_config); go through an allowed status first.`;
+    return error;
   }
 
   /** PATCHes the issue fields (enum names resolved to IDs) and returns the enriched issue. */
@@ -670,6 +672,52 @@ For the handler, prefer the username field (resolved server-side) over handler_i
       return await enrichedIssue(id, client.patch<IssueEnvelope>(`issues/${id}`, patch));
     } catch (error) {
       throw fields.status !== undefined ? await explainWorkflowError(error) : error;
+    }
+  }
+
+  /**
+   * The status an issue gets by being assigned (#9085). MantisBT's web
+   * interface moves a new, unassigned issue to bug_assigned_status, its REST
+   * API does so on create only. Undefined when the status is to stay as it is
+   * — also when the lookup fails, so that it never prevents the assignment.
+   */
+  async function statusOnAssign(id: number, fields: { handler?: { id?: number; name?: string }; status?: unknown }): Promise<{ id: number } | undefined> {
+    const { handler, status } = fields;
+    if (status !== undefined || !(handler?.id || handler?.name)) return undefined;
+    try {
+      const issue = firstIssue(await client.get<IssueEnvelope>(`issues/${id}`, { select: 'status,handler,project' }));
+      if (!issue?.status || issue.handler?.id) return undefined;
+
+      // MantisBT leaves out options it does not disclose; its defaults apply then
+      const {
+        auto_set_status_to_assigned: automatic = 1,
+        bug_submit_status: initial = MANTIS_NEW_STATUS_ID,
+        bug_assigned_status: assigned = MANTIS_ASSIGNED_STATUS_ID,
+        status_enum_workflow: workflow,
+      } = await readConfigOptions(
+        client,
+        ['auto_set_status_to_assigned', 'bug_submit_status', 'bug_assigned_status', 'status_enum_workflow'],
+        issue.project?.id,
+      );
+      if (!Number(automatic) || issue.status.id !== Number(initial)) return undefined;
+      const target = { id: Number(assigned) };
+      const allowed = nextStatuses(workflow, issue.status.id);
+      return !allowed || allowed.some(next => next.id === target.id) ? target : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** PATCHes the fields together with statusOnAssign(); if MantisBT rejects that status, without it. */
+  async function patchWithAssignStatus(id: number, fields: Parameters<typeof statusOnAssign>[1]): Promise<{ issue: MantisIssue; statusFailure?: string }> {
+    const status = await statusOnAssign(id, fields);
+    if (!status) return { issue: await patchIssueFields(id, fields) };
+    try {
+      return { issue: await patchIssueFields(id, { ...fields, status }) };
+    } catch (error) {
+      // Only an answer from MantisBT proves that nothing was changed
+      if (!(error instanceof MantisApiError)) throw error;
+      return { issue: await patchIssueFields(id, fields), statusFailure: error.message };
     }
   }
 
@@ -691,7 +739,7 @@ The "fields" object accepts any combination of:
 - additional_information (string)
 - status: { name: "new"|"feedback"|"acknowledged"|"confirmed"|"assigned"|"resolved"|"closed" }  (the change must follow the status workflow — MantisBT 2.29 rejects other transitions; the error lists the allowed next statuses)
 - resolution: { id: 20 }  (20 = fixed/resolved)
-- handler: { id: <user_id> } or { name: "<username>" }
+- handler: { id: <user_id> } or { name: "<username>" }  (assigning a new, unassigned issue also moves it to "assigned", as in the MantisBT web interface and if the project is configured that way; pass status to choose another one)
 - priority: { name: "<priority_name>" }
 - severity: { name: "<severity_name>" }
 - reproducibility: { name: "<reproducibility_name>" }
@@ -713,7 +761,7 @@ Use "add_monitors" / "remove_monitors" (lists of MantisBT login names) to change
 
 The response is the updated issue. With response: "short" it holds only id, summary, status, resolution, updated_at, view_url and the fields that were changed (project after a move; custom_fields and notes narrowed to the changed entries; an appended note as { id, view_url }) — use it for routine changes. Default is "full"; it changes to "short" in ${REMOVAL_VERSION}.
 
-Steps run in order: move, fields, monitors, note. If the move fails, no other step runs. Once one step succeeded, a later failure is reported inline ("fields_error" when the fields could not be changed after a move, "notes_error" when a note edit was not applied, "monitors_error", "note_error") instead of failing the call — do not retry the steps that went through. Only if every requested step failed is the call an error.`,
+Steps run in order: move, fields, monitors, note. If the move fails, no other step runs. Once one step succeeded, a later failure is reported inline ("fields_error" when the fields could not be changed after a move, "status_error" when an issue was assigned but its status could not follow, "notes_error" when a note edit was not applied, "monitors_error", "note_error") instead of failing the call — do not retry the steps that went through. Only if every requested step failed is the call an error.`,
       inputSchema: z.object({
         issue_id: issueIdSchema.optional().describe('Numeric issue ID to update (required)'),
         id: issueIdSchema.optional().describe(deprecatedIssueParam('id')),
@@ -789,6 +837,7 @@ Steps run in order: move, fields, monitors, note. If the move fails, no other st
         const patchFields = noteEdits ? { ...fieldChanges, notes: noteEdits } : fieldChanges;
 
         if (dry_run) {
+          const status = await statusOnAssign(id, fieldChanges);
           return {
             content: [{
               type: 'text',
@@ -796,7 +845,7 @@ Steps run in order: move, fields, monitors, note. If the move fails, no other st
                 dry_run: true,
                 id,
                 ...(move_to_project && { would_move_to_project: move_to_project }),
-                would_patch: patchFields,
+                would_patch: status ? { ...patchFields, status } : patchFields,
                 ...(add_monitors && { would_add_monitors: add_monitors }),
                 ...(remove_monitors && { would_remove_monitors: remove_monitors }),
                 would_add_note: note ?? null,
@@ -811,9 +860,10 @@ Steps run in order: move, fields, monitors, note. If the move fails, no other st
 
         let patched: MantisIssue | undefined;
         let fieldsFailure: string | undefined;
+        let statusFailure: string | undefined;
         if (hasFields) {
           try {
-            patched = await patchIssueFields(id, patchFields);
+            ({ issue: patched, statusFailure } = await patchWithAssignStatus(id, patchFields));
           } catch (patchError) {
             // After a move the caller must not retry it, so report inline.
             if (!moved) throw patchError;
@@ -836,6 +886,7 @@ Steps run in order: move, fields, monitors, note. If the move fails, no other st
         const report = new StepReport(`Issue #${id}`, response);
         if (moved || (patched && (noteProblems.length === 0 || Object.keys(fieldChanges).some(k => k !== 'notes')))) report.succeed();
         if (fieldsFailure !== undefined) report.fail('fields', 'changing the fields', `${fieldsFailure}.`);
+        if (statusFailure !== undefined) report.fail('status', 'setting the status to "assigned"', `${statusFailure}.`);
         if (noteProblems.length > 0) report.fail('notes', 'editing notes', `${noteProblems.join('; ')}.`);
 
         if (hasMonitorChanges) {

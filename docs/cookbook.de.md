@@ -934,6 +934,8 @@ Schreibt Custom-Field-Werte beim Anlegen oder Aktualisieren. Dasselbe `custom_fi
 }
 ```
 
+> **Hinweis:** Ist das Issue neu und noch niemandem zugewiesen, wechselt es dabei auf »zugewiesen« (`assigned`), wie in der Weboberfläche von MantisBT. Es gelten die Projekteinstellungen `auto_set_status_to_assigned` und `bug_assigned_status` sowie der Status-Workflow. Mit `fields.status` lässt sich stattdessen ein anderer Status setzen. Lehnt MantisBT den Status ab, wird das Issue trotzdem zugewiesen, und die Antwort enthält `status_error`.
+
 ---
 
 ### Fix-Version setzen

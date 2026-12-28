@@ -33,6 +33,23 @@ export function parseEnumString(raw: string): Array<{ id: number; name: string }
     .filter((e): e is { id: number; name: string } => e !== null);
 }
 
+/**
+ * Values of MantisBT configuration options, for one project if given. Options
+ * the server does not know or does not disclose are missing from the result.
+ */
+export async function readConfigOptions(client: MantisClient, options: readonly string[], projectId?: number): Promise<Record<string, unknown>> {
+  const params: Record<string, string | number | undefined> = { project_id: projectId };
+  options.forEach((option, i) => { params[`option[${i}]`] = option; });
+  const { configs = [] } = await client.get<{ configs?: Array<{ option: string; value: unknown }> }>('config', params);
+  return Object.fromEntries(configs.map(({ option, value }) => [option, value]));
+}
+
+/** Statuses reachable from the given one, or undefined when the workflow does not restrict it. */
+export function nextStatuses(workflow: unknown, statusId: number | string): Array<{ id: number; name: string }> | undefined {
+  const next = (workflow as Record<string, string> | undefined)?.[statusId];
+  return next === undefined ? undefined : parseEnumString(next);
+}
+
 function resolveCanonicalName(id: number, name: string, canonicalMap: Record<number, string>): string | undefined {
   const canonical = canonicalMap[id];
   return canonical !== undefined && canonical !== name ? canonical : undefined;
