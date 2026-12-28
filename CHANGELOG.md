@@ -28,6 +28,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Security
 
++ `update_issue`: if a change of `view_state` is rejected after the issue was moved, a `note` from the same call is no longer added, because it would be visible to more people than intended. The response says so in `note_error` (#9127).
 + Error messages no longer reveal credentials: an API key containing a line break and a user name and password in `MANTIS_BASE_URL` were quoted in full in the error text, which also reaches the language model (#9084).
 
 ---

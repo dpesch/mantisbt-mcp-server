@@ -320,6 +320,18 @@ describe('update_issue – "feedback" together with a note', () => {
     expect(writes).toEqual(['PATCH']);
   });
 
+  it('adds no note after a move either when the new visibility is rejected', async () => {
+    Object.assign(mantis, { moveTo: { id: 9, name: 'Target' }, rejectStatus: 'Access denied' });
+
+    const result = await update({ move_to_project: { id: 9 }, fields: { status: { id: 20 }, view_state: { name: 'private' } }, note: 'Why?' });
+
+    expect(writes).toEqual(['POST', 'PATCH']); // the move and the rejected change
+    expect(JSON.parse(result.text)).toMatchObject({
+      fields_error: expect.stringContaining('Access denied'),
+      note_error: expect.stringContaining('visibility'),
+    });
+  });
+
   it('changes the status although the note fails, and says so', async () => {
     mantis.rejectNote = true;
 

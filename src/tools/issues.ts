@@ -905,7 +905,10 @@ Steps run in order: move, fields, monitors, note${automate ? ' (the note runs be
           else report.succeed();
         }
 
-        if (note !== undefined) {
+        if (note !== undefined && fieldsFailure !== undefined && fieldChanges.view_state !== undefined) {
+          // The note may be meant for the new visibility only
+          report.fail('note', 'adding the note', 'it was not sent because the visibility of the issue could not be changed. Add it with add_note once that is settled.');
+        } else if (note !== undefined) {
           const { posted, failure } = earlyNote ?? await addNote(note);
           if (posted) {
             response['note'] = short ? pickFields(posted, ['id', 'view_url']) : posted;
