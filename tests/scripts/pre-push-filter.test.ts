@@ -20,6 +20,10 @@ let bare: string;
 const git = (cwd: string, ...args: string[]) =>
   execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], { cwd, encoding: 'utf8' }).trim();
 
+// --git-dir: git may refuse to discover a bare repository from its working
+// directory (safe.bareRepository=explicit).
+const gitBare = (...args: string[]) => git(tmp, '--git-dir', bare, ...args);
+
 beforeEach(() => {
   tmp = mkdtempSync(join(tmpdir(), 'pre-push-'));
   work = join(tmp, 'work');
@@ -62,7 +66,7 @@ describe('pre-push hook against a stand-in Codeberg', { timeout: 30_000 }, () =>
     const result = push('refs/heads/main');
 
     expect(result.status, result.stderr).toBe(2);
-    expect(git(bare, 'ls-tree', '--name-only', 'main')).toBe('README.md\npackage.json');
+    expect(gitBare('ls-tree', '--name-only', 'main')).toBe('README.md\npackage.json');
   });
 
   it('refuses push input that is not a full ref name, before calling git', () => {
@@ -70,7 +74,7 @@ describe('pre-push hook against a stand-in Codeberg', { timeout: 30_000 }, () =>
 
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('Malformed push input');
-    expect(git(bare, 'for-each-ref')).toBe('');
+    expect(gitBare('for-each-ref')).toBe('');
   });
 
   it('chains a later push onto the filtered commit already on Codeberg', () => {
@@ -82,8 +86,8 @@ describe('pre-push hook against a stand-in Codeberg', { timeout: 30_000 }, () =>
     const result = push('refs/heads/main');
 
     expect(result.status, result.stderr).toBe(2);
-    expect(git(bare, 'log', '--format=%s', 'main')).toBe('Second commit\nInitial commit');
-    expect(git(bare, 'log', '--format=%H', 'main').split('\n').map(sha => git(bare, 'ls-tree', '--name-only', sha)))
+    expect(gitBare('log', '--format=%s', 'main')).toBe('Second commit\nInitial commit');
+    expect(gitBare('log', '--format=%H', 'main').split('\n').map(sha => gitBare('ls-tree', '--name-only', sha)))
       .toEqual(['README.md\npackage.json', 'README.md\npackage.json']);
   });
 
@@ -94,7 +98,7 @@ describe('pre-push hook against a stand-in Codeberg', { timeout: 30_000 }, () =>
     const result = push('refs/heads/main', ['refs/heads/old']);
 
     expect(result.status, result.stderr).toBe(2);
-    expect(git(bare, 'for-each-ref', '--format=%(refname)')).toBe('refs/heads/main');
+    expect(gitBare('for-each-ref', '--format=%(refname)')).toBe('refs/heads/main');
   });
 
   // #8620: ref names reach git as arguments, never through a shell. Both
@@ -105,6 +109,6 @@ describe('pre-push hook against a stand-in Codeberg', { timeout: 30_000 }, () =>
     const result = push(ref);
 
     expect(result.status, result.stderr).toBe(2);
-    expect(git(bare, 'for-each-ref', '--format=%(refname)')).toBe(ref);
+    expect(gitBare('for-each-ref', '--format=%(refname)')).toBe(ref);
   });
 });
