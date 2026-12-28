@@ -12,10 +12,14 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 ### Added
 
 + The npm package additionally contains the server as a single file: `dist/bundle.mjs` includes all required dependencies and runs with plain `node`, without `node_modules`. It needs `dist/build-info.json` next to it; the licenses of the included packages are in `dist/THIRD-PARTY-LICENSES.txt`. The file is meant for the Claude Code plugin — nothing changes for `npx` and npm installations, which keep running `dist/index.js`. Semantic search still needs `@huggingface/transformers`, which is not part of the bundle (#9117).
++ New environment variable `MANTIS_STATUS_AUTOMATION`: set it to `false` to turn off the status automation of `update_issue` and send exactly the given fields (#9127).
 
 ### Changed
 
-+ `update_issue`: assigning a new issue that has no handler yet also moves it to "assigned", as the MantisBT web interface does. The project settings `auto_set_status_to_assigned` and `bug_assigned_status` and the status workflow apply; a `status` in the same call always wins. If MantisBT rejects the status, the issue is still assigned and the response contains `status_error` (#9085).
++ `update_issue` adjusts status and resolution along with a change, as the MantisBT web interface does (#9085, #9127). The settings of the issue's project apply, and values passed in the call always win:
+  + Assigning an issue that has no handler yet moves it from a lower status to "assigned". If MantisBT rejects the status, the issue is still assigned and the response contains `status_error`.
+  + Resolving or closing an issue without a resolution sets "fixed", or "duplicate" if it is linked as a duplicate. Reopening sets "reopened".
+  + With the status "feedback" and a `note` in one call, the note is added first where MantisBT would otherwise end "feedback" right away (`reassign_on_feedback`).
 + The npm package is now published from GitHub Actions through npm's trusted publishing and carries a provenance attestation: npm shows the commit and the workflow a version was built from, and `npm audit signatures` verifies it (#8873).
 
 ### Fixed

@@ -758,9 +758,26 @@ Mit `get_issue_schema` lassen sich alle akzeptierten Werte ermitteln – sowohl 
 
 ---
 
+### Statuswechsel wie in der Weboberfläche
+
+Die Weboberfläche von MantisBT passt bei einem Statuswechsel weitere Felder an, die REST-API nicht. `update_issue` gleicht das aus:
+
+| Änderung | Was `update_issue` ergänzt |
+|---|---|
+| Bearbeiter für ein Issue ohne Bearbeiter gesetzt, Status unter »zugewiesen« | Status »zugewiesen«, sofern das Projekt `auto_set_status_to_assigned` nutzt und der Workflow es erlaubt |
+| Erledigt oder geschlossen ohne Lösung | Lösung »erledigt« (`fixed`) bzw. »Duplikat«, wenn das Issue als Duplikat verknüpft ist |
+| Wiedereröffnet, also von erledigt auf »Rückmeldung« oder niedriger | Lösung »wiedereröffnet« |
+| Status »Rückmeldung« zusammen mit `note` | Nichts, aber die Notiz kommt zuerst: Mit `reassign_on_feedback` würde MantisBT »Rückmeldung« sonst sofort beenden |
+
+Übergebene Werte haben immer Vorrang. Es gelten die Einstellungen des Projekts, in dem das Issue liegt; lassen sie sich nicht lesen, werden nur die übergebenen Felder gesendet. `dry_run` zeigt die ergänzten Werte. Lehnt MantisBT den Status »zugewiesen« ab, wird das Issue trotzdem zugewiesen und die Antwort enthält `status_error`.
+
+`MANTIS_STATUS_AUTOMATION=false` schaltet das alles ab, dann werden genau die übergebenen Felder gesendet.
+
+---
+
 ### Issue schließen (Status + Auflösung)
 
-Löst ein Issue auf und schließt es. **Immer beide Felder** `status` und `resolution` setzen – wird nur der Status gesetzt, bleibt die Auflösung auf »offen«.
+Setzt ein Issue auf erledigt. Fehlt `resolution`, setzt `update_issue` die Lösung »erledigt« (`fixed`) – für jedes andere Ergebnis angeben. Mit `MANTIS_STATUS_AUTOMATION=false` immer beide Felder setzen, sonst bleibt die Lösung »offen«.
 
 **Tool:** `update_issue`
 
@@ -934,7 +951,7 @@ Schreibt Custom-Field-Werte beim Anlegen oder Aktualisieren. Dasselbe `custom_fi
 }
 ```
 
-> **Hinweis:** Ist das Issue neu und noch niemandem zugewiesen, wechselt es dabei auf »zugewiesen« (`assigned`), wie in der Weboberfläche von MantisBT. Es gelten die Projekteinstellungen `auto_set_status_to_assigned` und `bug_assigned_status` sowie der Status-Workflow. Mit `fields.status` lässt sich stattdessen ein anderer Status setzen. Lehnt MantisBT den Status ab, wird das Issue trotzdem zugewiesen, und die Antwort enthält `status_error`.
+> **Hinweis:** Hat das Issue noch keinen Bearbeiter und liegt sein Status unter »zugewiesen«, wechselt es dabei auf »zugewiesen« (`assigned`), siehe [Statuswechsel wie in der Weboberfläche](#statuswechsel-wie-in-der-weboberfläche).
 
 ---
 

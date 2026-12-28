@@ -54,7 +54,8 @@ let client: MantisClient;
 beforeEach(() => {
   mockServer = new MockMcpServer();
   client = new MantisClient('https://mantis.example.com', 'test-token');
-  registerIssueTools(mockServer as never, client, makeStubCache());
+  // These tests mock fetch in call order; status-automation.test.ts covers the automation and its lookups
+  registerIssueTools(mockServer as never, client, makeStubCache(), { statusAutomation: false });
   vi.stubGlobal('fetch', vi.fn());
   clearIssueEnumCache();
 });

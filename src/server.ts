@@ -98,6 +98,7 @@ export async function createMcpServer(
     uploadDir: startupConfig.uploadDir,
     transport,
     disableDestructive: startupConfig.disableDestructive,
+    statusAutomation: startupConfig.statusAutomation,
     searchIndexStatus,
   });
   registerPrompts(server);

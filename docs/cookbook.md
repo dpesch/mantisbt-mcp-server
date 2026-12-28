@@ -758,9 +758,26 @@ Use `get_issue_schema` to discover all accepted values — both canonical and lo
 
 ---
 
+### Status changes as in the web interface
+
+The MantisBT web interface adjusts further fields when the status changes, the REST API does not. `update_issue` makes up for that:
+
+| Change | What `update_issue` adds |
+|---|---|
+| Handler set on an issue without one, status below "assigned" | Status "assigned", if the project uses `auto_set_status_to_assigned` and the workflow allows it |
+| Resolved or closed without a resolution | Resolution "fixed", or "duplicate" if the issue is linked as a duplicate |
+| Reopened, i.e. from resolved to "feedback" or lower | Resolution "reopened" |
+| Status "feedback" together with `note` | Nothing, but the note is added first: with `reassign_on_feedback`, MantisBT would otherwise end "feedback" right away |
+
+Values you pass always win. The settings of the issue's project apply; if they cannot be read, only the given fields are sent. `dry_run` shows the added values. If MantisBT rejects the status "assigned", the issue is still assigned and the response contains `status_error`.
+
+Set `MANTIS_STATUS_AUTOMATION=false` to turn all of this off and send exactly the given fields.
+
+---
+
 ### Close an issue (status + resolution)
 
-Resolves and closes an issue. Always set **both** `status` and `resolution` — setting only status leaves resolution as "open".
+Resolves an issue. If `resolution` is missing, `update_issue` sets "fixed" — pass it for any other outcome. With `MANTIS_STATUS_AUTOMATION=false`, always set both fields, otherwise the resolution stays "open".
 
 **Tool:** `update_issue`
 
@@ -934,7 +951,7 @@ Changes the handler (assignee) of an existing issue.
 }
 ```
 
-> **Note:** If the issue is new and has no handler yet, it also moves to "assigned", as in the MantisBT web interface. The project settings `auto_set_status_to_assigned` and `bug_assigned_status` and the status workflow apply. Pass `fields.status` to set another status instead. If MantisBT rejects the status, the issue is still assigned and the response contains `status_error`.
+> **Note:** If the issue has no handler yet and its status is below "assigned", it also moves to "assigned", see [Status changes as in the web interface](#status-changes-as-in-the-web-interface).
 
 ---
 

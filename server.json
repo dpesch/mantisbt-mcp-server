@@ -145,6 +145,14 @@
           "isRequired": false,
           "isSecret": false,
           "format": "filepath"
+        },
+        {
+          "name": "MANTIS_STATUS_AUTOMATION",
+          "description": "Set to false to send updates exactly as given instead of adjusting status and resolution like the MantisBT web interface",
+          "isRequired": false,
+          "isSecret": false,
+          "format": "boolean",
+          "default": "true"
         }
       ]
     }

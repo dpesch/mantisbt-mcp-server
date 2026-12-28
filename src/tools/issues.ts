@@ -4,14 +4,15 @@ import { coerceBool, coerceJson } from '../coerce.js';
 import { MantisClient, MantisApiError, buildIssueViewUrl } from '../client.js';
 import { enrichIssue } from '../issue-enrich.js';
 import { MetadataCache } from '../cache.js';
-import type { MantisIdName, MantisIssue, MantisUser, MantisPaginatedIssues } from '../types.js';
+import type { MantisIdName, MantisIssue, MantisNote, MantisUser, MantisPaginatedIssues } from '../types.js';
 import { getVersionHint } from '../version-hint.js';
-import { MANTIS_ASSIGNED_STATUS_ID, MANTIS_CANONICAL_ENUM_NAMES, MANTIS_NEW_STATUS_ID, MANTIS_RESOLVED_STATUS_ID, resolveEnumId } from '../constants.js';
+import { MANTIS_CANONICAL_ENUM_NAMES, MANTIS_RESOLVED_STATUS_ID, resolveEnumId } from '../constants.js';
 import { dateFilterSchema, matchesDateFilter, hasDateFilter, type DateFilter } from '../date-filter.js';
 import { fetchIssueEnumsWithCache, nextStatuses, readConfigOptions } from './config.js';
 import { postNote, noteEditsSchema, prepareNoteEdits, verifyNoteEdits } from './notes.js';
 import { applyMonitorChanges } from './monitors.js';
 import { firstIssue, type IssueEnvelope } from '../issue-envelope.js';
+import { NO_AUTOMATION, statusAutomation, type StatusAutomation } from '../status-automation.js';
 import { deprecationNote, REMOVAL_VERSION } from '../deprecation.js';
 import { requiresMantis229 } from '../mantis-features.js';
 import { StepReport, messageOf } from '../step-report.js';
@@ -207,6 +208,13 @@ async function runWithConcurrency<T>(
   return results;
 }
 
+/** The fields of an update that the status automation looks at. */
+type IssueFields = {
+  handler?: { id?: number; name?: string };
+  status?: { id?: number; name?: string };
+  resolution?: { id?: number; name?: string };
+};
+
 // Resolves an enum name (canonical or localized) to { id } or returns an error string.
 async function resolveEnum(
   group: keyof typeof MANTIS_CANONICAL_ENUM_NAMES,
@@ -237,7 +245,7 @@ export function registerIssueTools(
   server: McpServer,
   client: MantisClient,
   cache: MetadataCache,
-  { disableDestructive = false }: { disableDestructive?: boolean } = {},
+  { disableDestructive = false, statusAutomation: automate = true }: { disableDestructive?: boolean; statusAutomation?: boolean } = {},
 ): void {
 
   /**
@@ -675,48 +683,31 @@ For the handler, prefer the username field (resolved server-side) over handler_i
     }
   }
 
-  /**
-   * The status an issue gets by being assigned (#9085). MantisBT's web
-   * interface moves a new, unassigned issue to bug_assigned_status, its REST
-   * API does so on create only. Undefined when the status is to stay as it is
-   * — also when the lookup fails, so that it never prevents the assignment.
-   */
-  async function statusOnAssign(id: number, fields: { handler?: { id?: number; name?: string }; status?: unknown }): Promise<{ id: number } | undefined> {
-    const { handler, status } = fields;
-    if (status !== undefined || !(handler?.id || handler?.name)) return undefined;
-    try {
-      const issue = firstIssue(await client.get<IssueEnvelope>(`issues/${id}`, { select: 'status,handler,project' }));
-      if (!issue?.status || issue.handler?.id) return undefined;
-
-      // MantisBT leaves out options it does not disclose; its defaults apply then
-      const {
-        auto_set_status_to_assigned: automatic = 1,
-        bug_submit_status: initial = MANTIS_NEW_STATUS_ID,
-        bug_assigned_status: assigned = MANTIS_ASSIGNED_STATUS_ID,
-        status_enum_workflow: workflow,
-      } = await readConfigOptions(
-        client,
-        ['auto_set_status_to_assigned', 'bug_submit_status', 'bug_assigned_status', 'status_enum_workflow'],
-        issue.project?.id,
-      );
-      if (!Number(automatic) || issue.status.id !== Number(initial)) return undefined;
-      const target = { id: Number(assigned) };
-      const allowed = nextStatuses(workflow, issue.status.id);
-      return !allowed || allowed.some(next => next.id === target.id) ? target : undefined;
-    } catch {
-      return undefined;
-    }
+  /** What to change along with the fields, see statusAutomation(). */
+  async function automationFor(id: number, fields: IssueFields, hasNote: boolean, knownIssue?: MantisIssue): Promise<StatusAutomation> {
+    if (!automate) return NO_AUTOMATION;
+    const { handler, status, resolution } = fields;
+    const resolved = status?.id === undefined && status?.name ? await resolveEnum('status', status.name, client) : status;
+    // An unknown status name: MantisBT decides about it
+    if (typeof resolved === 'string' || (status && resolved?.id === undefined)) return NO_AUTOMATION;
+    return statusAutomation(client, id, {
+      assigns: Boolean(handler?.id || handler?.name),
+      statusId: resolved?.id,
+      hasResolution: resolution !== undefined,
+      hasNote,
+    }, knownIssue);
   }
 
-  /** PATCHes the fields together with statusOnAssign(); if MantisBT rejects that status, without it. */
-  async function patchWithAssignStatus(id: number, fields: Parameters<typeof statusOnAssign>[1]): Promise<{ issue: MantisIssue; statusFailure?: string }> {
-    const status = await statusOnAssign(id, fields);
-    if (!status) return { issue: await patchIssueFields(id, fields) };
+  /**
+   * PATCHes the requested fields together with the automatic ones. If MantisBT
+   * rejects an automatic status, the fields are sent without it.
+   */
+  async function patchWithAutomation(id: number, fields: IssueFields, automatic: StatusAutomation['fields']): Promise<{ issue: MantisIssue; statusFailure?: string }> {
     try {
-      return { issue: await patchIssueFields(id, { ...fields, status }) };
+      return { issue: await patchIssueFields(id, { ...fields, ...automatic }) };
     } catch (error) {
       // Only an answer from MantisBT proves that nothing was changed
-      if (!(error instanceof MantisApiError)) throw error;
+      if (!automatic.status || !(error instanceof MantisApiError)) throw error;
       return { issue: await patchIssueFields(id, fields), statusFailure: error.message };
     }
   }
@@ -739,7 +730,7 @@ The "fields" object accepts any combination of:
 - additional_information (string)
 - status: { name: "new"|"feedback"|"acknowledged"|"confirmed"|"assigned"|"resolved"|"closed" }  (the change must follow the status workflow — MantisBT 2.29 rejects other transitions; the error lists the allowed next statuses)
 - resolution: { id: 20 }  (20 = fixed/resolved)
-- handler: { id: <user_id> } or { name: "<username>" }  (assigning a new, unassigned issue also moves it to "assigned", as in the MantisBT web interface and if the project is configured that way; pass status to choose another one)
+- handler: { id: <user_id> } or { name: "<username>" }${automate ? '  (assigning an unassigned issue also moves it from a lower status to "assigned" if the project is configured that way; pass status to choose another one)' : ''}
 - priority: { name: "<priority_name>" }
 - severity: { name: "<severity_name>" }
 - reproducibility: { name: "<reproducibility_name>" }
@@ -751,7 +742,9 @@ The "fields" object accepts any combination of:
 - custom_fields: [{field: {id|name}, value: "<string>"}]  (only the listed custom fields are changed, others stay untouched; values longer than the field's configured maximum are rejected; use get_issue_schema to discover fields)
 - notes: [{ id: <note_id>, text?: "<new text>", view_state?: "public"|"private" }]  (edits existing notes; note IDs come from get_issue. An omitted view_state keeps the note's current visibility. To add a new note use the "note" parameter or add_note.)
 
-Important: when resolving an issue, always set BOTH status and resolution to avoid leaving resolution as "open".
+${automate
+  ? 'As in the MantisBT web interface, a missing resolution follows the status: "fixed" (or "duplicate" for a duplicate) when resolving or closing an issue that has none, "reopened" when reopening. Set resolution yourself for any other outcome, e.g. "won\'t fix".'
+  : 'Important: when resolving an issue, always set BOTH status and resolution to avoid leaving resolution as "open".'}
 
 Use the optional "note" parameter to append a note in the same call (e.g. the reason for a status change) — no separate add_note call needed. For a note without field changes use add_note.
 
@@ -761,7 +754,7 @@ Use "add_monitors" / "remove_monitors" (lists of MantisBT login names) to change
 
 The response is the updated issue. With response: "short" it holds only id, summary, status, resolution, updated_at, view_url and the fields that were changed (project after a move; custom_fields and notes narrowed to the changed entries; an appended note as { id, view_url }) — use it for routine changes. Default is "full"; it changes to "short" in ${REMOVAL_VERSION}.
 
-Steps run in order: move, fields, monitors, note. If the move fails, no other step runs. Once one step succeeded, a later failure is reported inline ("fields_error" when the fields could not be changed after a move, "status_error" when an issue was assigned but its status could not follow, "notes_error" when a note edit was not applied, "monitors_error", "note_error") instead of failing the call — do not retry the steps that went through. Only if every requested step failed is the call an error.`,
+Steps run in order: move, fields, monitors, note${automate ? ' (the note runs before the fields when the status changes to "feedback" and MantisBT would otherwise end that status because of the note)' : ''}. If the move fails, no other step runs. Once one step succeeded, a later failure is reported inline ("fields_error" when the fields could not be changed after a move or note, "status_error" when an issue was assigned but its status could not follow, "notes_error" when a note edit was not applied, "monitors_error", "note_error") instead of failing the call — do not retry the steps that went through. Only if every requested step failed is the call an error.`,
       inputSchema: z.object({
         issue_id: issueIdSchema.optional().describe('Numeric issue ID to update (required)'),
         id: issueIdSchema.optional().describe(deprecatedIssueParam('id')),
@@ -837,7 +830,7 @@ Steps run in order: move, fields, monitors, note. If the move fails, no other st
         const patchFields = noteEdits ? { ...fieldChanges, notes: noteEdits } : fieldChanges;
 
         if (dry_run) {
-          const status = await statusOnAssign(id, fieldChanges);
+          const { fields: automatic } = await automationFor(id, fieldChanges, false);
           return {
             content: [{
               type: 'text',
@@ -845,7 +838,7 @@ Steps run in order: move, fields, monitors, note. If the move fails, no other st
                 dry_run: true,
                 id,
                 ...(move_to_project && { would_move_to_project: move_to_project }),
-                would_patch: status ? { ...patchFields, status } : patchFields,
+                would_patch: { ...patchFields, ...automatic },
                 ...(add_monitors && { would_add_monitors: add_monitors }),
                 ...(remove_monitors && { would_remove_monitors: remove_monitors }),
                 would_add_note: note ?? null,
@@ -858,15 +851,26 @@ Steps run in order: move, fields, monitors, note. If the move fails, no other st
         // A failed move ends the call: the fields may belong to the target project.
         const moved = move_to_project ? await moveIssue(id, move_to_project) : undefined;
 
+        const automation = await automationFor(id, fieldChanges, note !== undefined, moved);
+
+        const addNote = async (text: string): Promise<{ posted?: MantisNote; failure?: string }> => {
+          try {
+            return { posted: await postNote(client, id, text, note_view_state) };
+          } catch (noteError) {
+            return { failure: messageOf(noteError) };
+          }
+        };
+        const earlyNote = note !== undefined && automation.noteFirst ? await addNote(note) : undefined;
+
         let patched: MantisIssue | undefined;
         let fieldsFailure: string | undefined;
         let statusFailure: string | undefined;
         if (hasFields) {
           try {
-            ({ issue: patched, statusFailure } = await patchWithAssignStatus(id, patchFields));
+            ({ issue: patched, statusFailure } = await patchWithAutomation(id, patchFields, automation.fields));
           } catch (patchError) {
-            // After a move the caller must not retry it, so report inline.
-            if (!moved) throw patchError;
+            // The caller must not retry a move or note that went through, so report inline.
+            if (!moved && !earlyNote?.posted) throw patchError;
             fieldsFailure = messageOf(patchError);
           }
         }
@@ -900,12 +904,12 @@ Steps run in order: move, fields, monitors, note. If the move fails, no other st
         }
 
         if (note !== undefined) {
-          try {
-            const posted = await postNote(client, id, note, note_view_state);
+          const { posted, failure } = earlyNote ?? await addNote(note);
+          if (posted) {
             response['note'] = short ? pickFields(posted, ['id', 'view_url']) : posted;
             report.succeed();
-          } catch (noteError) {
-            report.fail('note', 'adding the note', `${messageOf(noteError)}. Retry with add_note.`);
+          } else {
+            report.fail('note', 'adding the note', `${failure}. Retry with add_note.`);
           }
         }
 

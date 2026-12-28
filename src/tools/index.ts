@@ -29,6 +29,8 @@ export interface ToolDeps {
   transport?: 'stdio' | 'http';
   /** MANTIS_DISABLE_DESTRUCTIVE: also blocks destructive parameters of non-destructive tools. */
   disableDestructive?: boolean;
+  /** MANTIS_STATUS_AUTOMATION, on by default (see status-automation.ts). */
+  statusAutomation?: boolean;
   /** Index status from the search module, if it runs (see get_metadata). */
   searchIndexStatus?: () => Promise<SearchIndexStatus | undefined>;
 }
@@ -40,7 +42,7 @@ export interface ToolDeps {
  */
 export function registerAllTools(server: McpServer, deps: ToolDeps): void {
   const { client, cache } = deps;
-  registerIssueTools(server, client, cache, { disableDestructive: deps.disableDestructive });
+  registerIssueTools(server, client, cache, { disableDestructive: deps.disableDestructive, statusAutomation: deps.statusAutomation });
   registerNoteTools(server, client, {
     searchAvailable: deps.searchIndexStatus !== undefined,
     uploadDir: deps.uploadDir,
