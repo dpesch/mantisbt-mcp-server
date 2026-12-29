@@ -66,6 +66,29 @@ const enumById = <K extends string>(idsByName: Readonly<Record<K, number>>) =>
 const CREATE_THRESHOLD_HINT = '. MantisBT may ignore a value that is set for this user only, even if get_config shows it; ' +
   'see "Create a project" in the cookbook of this MCP server for a way to allow it for a single account';
 
+type CreatedProject = MantisProject & { inherit_global?: boolean };
+
+/**
+ * Creates a project. MantisBT (seen on 2.30-dev) creates a private project of a
+ * non-administrator, but then answers 403 "Access denied to get categories":
+ * it reads the project for the response with access rights cached before the
+ * user became a member. The project is looked up in that case.
+ */
+async function createProject(client: MantisClient, name: string, payload: Record<string, unknown>): Promise<CreatedProject> {
+  try {
+    return (await client.post<{ project: CreatedProject }>('projects', payload)).project;
+  } catch (error) {
+    if (!isResponseDenied(error)) throw error;
+    const listed = await client.get<{ projects?: CreatedProject[] }>('projects').catch(() => undefined);
+    const project = listed?.projects?.find(p => p.name === name);
+    if (project) return project;
+    throw new Error(`${messageOf(error)} — the project may have been created nevertheless. Check list_projects before trying again`);
+  }
+}
+
+const isResponseDenied = (error: unknown) =>
+  error instanceof MantisApiError && error.statusCode === 403 && /access denied to get /i.test(error.message);
+
 /** Error text for creating or renaming a project: names the taken name or the missing threshold. */
 function projectErrorText(error: unknown, name: string, threshold: string, hint = ''): string {
   const message = messageOf(error);
@@ -120,12 +143,14 @@ Requires the create_project_threshold access level (MantisBT default: administra
     },
     async (fields) => {
       try {
-        const { project } = await client.post<{ project: MantisProject & { inherit_global?: boolean } }>('projects', definedFields(fields));
+        const project = await createProject(client, fields.name, definedFields(fields));
         // The cache has no users of the new project, so it is fetched anew
         await cache?.invalidate();
         const result = { ...normalizeProject(project), inherit_global: project.inherit_global };
         return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
       } catch (error) {
+        // Not an API error: the project may exist
+        if (!(error instanceof MantisApiError)) await cache?.invalidate();
         return { content: [{ type: 'text', text: errorText(projectErrorText(error, fields.name, 'create_project_threshold', CREATE_THRESHOLD_HINT)) }], isError: true };
       }
     }

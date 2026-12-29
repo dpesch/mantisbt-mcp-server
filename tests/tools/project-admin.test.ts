@@ -135,6 +135,45 @@ describe('create_project', () => {
     expect(result.content[0]!.text).toContain('set for this user only');
   });
 
+  // MantisBT creates a private project, then fails to read it for the response
+  describe('when only the response of MantisBT is denied', () => {
+    beforeEach(() => {
+      vi.mocked(fetch).mockResolvedValueOnce(fail(403, 'Access denied to get categories'));
+    });
+
+    it('looks the project up and returns it', async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(ok({ projects: [{ ...created, id: 7, name: 'Webshop 2' }, created] }));
+
+      const result = await create({ name: 'Webshop', view_state: 'private' });
+
+      expect(result.isError).toBeUndefined();
+      expect(parse(result)).toMatchObject({ id: 70, name: 'Webshop', inherit_global: true });
+      expect(vi.mocked(fetch).mock.calls).toHaveLength(2);
+      expect(unlink).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+      ['is not listed', () => ok({ projects: [] })],
+      ['cannot be looked up', () => fail(500, 'Database error')],
+    ])('warns against a second attempt when the project %s', async (_name, response) => {
+      vi.mocked(fetch).mockResolvedValueOnce(response());
+
+      const result = await create({ name: 'Webshop', view_state: 'private' });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0]!.text).toContain('Access denied to get categories');
+      expect(result.content[0]!.text).toContain('may have been created');
+      expect(result.content[0]!.text).not.toContain('create_project_threshold');
+      expect(unlink).toHaveBeenCalledOnce();
+    });
+  });
+
+  it('does not look for the project when creating it was denied', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(fail(403, 'Access denied to create projects'));
+    await create({ name: 'Webshop' });
+    expect(vi.mocked(fetch).mock.calls).toHaveLength(1);
+  });
+
   it('passes other errors on unchanged', async () => {
     vi.mocked(fetch).mockResolvedValueOnce(fail(500, 'Database error'));
     expect((await create({ name: 'Webshop' })).content[0]!.text).toBe('Error: MantisBT API error 500: Database error');
