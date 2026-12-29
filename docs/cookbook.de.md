@@ -2667,7 +2667,7 @@ $g_create_project_threshold = 75;
 $s_access_levels_enum_string = '10:Betrachter,25:Reporter,40:Tester,55:Entwickler,70:Manager,75:Projektanleger,90:Administrator';
 ```
 
-3. Im Konfigurationsbericht der MantisBT-Verwaltung (`adm_config_report.php`) vorhandene Einträge für `create_project_threshold` und `access_levels_enum_string` löschen: Werte in der Datenbank haben Vorrang vor der Datei.
+3. Im Konfigurationsbericht der MantisBT-Verwaltung (`adm_config_report.php`) vorhandene Einträge für `create_project_threshold` und `access_levels_enum_string` löschen: Werte in der Datenbank haben Vorrang vor der Datei. Alternativ beide Optionen dort statt in Schritt 1 setzen, jeweils für »Alle Benutzer« und »Alle Projekte«, und nur Einträge für einzelne Benutzer oder Projekte löschen. Der Name aus Schritt 2 gehört immer in die Datei.
 4. In der Benutzerverwaltung dem Konto die globale Zugriffsstufe »Projektanleger« geben. Schwellenwerte bis einschließlich Manager erfüllt es weiterhin.
 5. Das Tool im `env`-Block der MCP-Konfiguration einschalten und den Client neu starten:
 
@@ -2677,7 +2677,7 @@ $s_access_levels_enum_string = '10:Betrachter,25:Reporter,40:Tester,55:Entwickle
 }
 ```
 
-> **Hinweis:** `create_project_threshold` nicht stattdessen nur für den einzelnen Benutzer setzen. `get_config` zeigt dann zwar den neuen Wert, das Anlegen über die REST-API wurde aber trotzdem mit 403 abgelehnt (beobachtet mit MantisBT 2.30-dev). Schwellenwerte, die als Liste von Stufen konfiguriert sind, etwa `[70, 90]`, enthalten die 75 nicht; bei Bedarf dort ergänzen.
+> **Hinweis:** `create_project_threshold` in der Datenbank nicht nur für den einzelnen Benutzer setzen. `get_config` zeigt dann zwar den neuen Wert, das Anlegen über die REST-API wurde aber trotzdem mit 403 abgelehnt (beobachtet mit MantisBT 2.30-dev). Schwellenwerte, die als Liste von Stufen konfiguriert sind, etwa `[70, 90]`, enthalten die 75 nicht; bei Bedarf dort ergänzen.
 
 ---
 

@@ -2667,7 +2667,7 @@ $g_create_project_threshold = 75;
 $s_access_levels_enum_string = '10:viewer,25:reporter,40:updater,55:developer,70:manager,75:project creator,90:administrator';
 ```
 
-3. In the configuration report of the MantisBT administration (`adm_config_report.php`), delete existing entries for `create_project_threshold` and `access_levels_enum_string`: values in the database take precedence over the file.
+3. In the configuration report of the MantisBT administration (`adm_config_report.php`), delete existing entries for `create_project_threshold` and `access_levels_enum_string`: values in the database take precedence over the file. Alternatively, set both options there instead of in step 1, each for "All Users" and "All Projects", and delete only entries for single users or projects. The name from step 2 always belongs in the file.
 4. In the user management, give the account the global access level "project creator". Thresholds set to manager or lower still apply to it.
 5. Enable the tool in the `env` block of the MCP configuration and restart the client:
 
@@ -2677,7 +2677,7 @@ $s_access_levels_enum_string = '10:viewer,25:reporter,40:updater,55:developer,70
 }
 ```
 
-> **Note:** Do not set `create_project_threshold` for the single user instead. `get_config` then shows the new value, but creating a project through the REST API was still denied with 403 (seen on MantisBT 2.30-dev). Thresholds that are configured as a list of levels, such as `[70, 90]`, do not include 75; add it there if needed.
+> **Note:** Do not set `create_project_threshold` in the database for the single user only. `get_config` then shows the new value, but creating a project through the REST API was still denied with 403 (seen on MantisBT 2.30-dev). Thresholds that are configured as a list of levels, such as `[70, 90]`, do not include 75; add it there if needed.
 
 ---
 
