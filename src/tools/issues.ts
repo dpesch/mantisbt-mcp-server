@@ -934,7 +934,11 @@ Steps run in order: move, fields, monitors, note${automate ? ' (the note runs be
     'delete_issue',
     {
       title: 'Delete Issue',
-      description: 'Permanently delete a MantisBT issue. This action is irreversible.',
+      description: `Permanently delete a MantisBT issue, including its notes, attachments, relationships, tags, monitors, custom field values and history. This action is irreversible.
+
+Use it only for issues created by mistake or for testing. To finish an issue (done, invalid, duplicate, won't fix), use update_issue with status "resolved" or "closed" instead — that keeps its content and history.
+
+"issue_id" is required. Requires the delete_bug_threshold access level (MantisBT default: developer).`,
       inputSchema: z.object({
         issue_id: issueIdSchema.optional().describe('Numeric issue ID to delete (required)'),
         id: issueIdSchema.optional().describe(deprecatedIssueParam('id')),

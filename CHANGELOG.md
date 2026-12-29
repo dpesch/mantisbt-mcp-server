@@ -7,6 +7,14 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Documentation
+
++ The description of `delete_issue` now names what is deleted along with the issue, points to `update_issue` for finishing an issue instead, and states the required access level and parameter (#9141).
+
+---
+
 ## [1.22.0] – 2026-12-28
 
 ### Added
