@@ -1,6 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { coerceBool, coerceJson } from '../coerce.js';
+import { coerceBool, coerceJson, optionalList } from '../coerce.js';
 import { MantisClient, MantisApiError, buildIssueViewUrl } from '../client.js';
 import { enrichIssue } from '../issue-enrich.js';
 import { MetadataCache } from '../cache.js';
@@ -11,6 +11,7 @@ import { dateFilterSchema, matchesDateFilter, hasDateFilter, type DateFilter } f
 import { fetchIssueEnumsWithCache, nextStatuses, readConfigOptions } from './config.js';
 import { postNote, noteEditsSchema, prepareNoteEdits, verifyNoteEdits } from './notes.js';
 import { applyMonitorChanges } from './monitors.js';
+import { applyTagChanges, isSameTag, tagRefSchema } from './tags.js';
 import { firstIssue, type IssueEnvelope } from '../issue-envelope.js';
 import { NO_AUTOMATION, statusAutomation, type StatusAutomation } from '../status-automation.js';
 import { deprecationNote, REMOVAL_VERSION } from '../deprecation.js';
@@ -752,15 +753,19 @@ Use "move_to_project" ({ id } or { name }) to move the issue to another project 
 
 Use "add_monitors" / "remove_monitors" (lists of MantisBT login names) to change who watches the issue — "fields" may be omitted then. The response contains "monitors" with added/removed/not_monitoring and the current monitor list. Adding or removing other users requires the monitor_add_others_bug_threshold / monitor_delete_others_bug_threshold access level.
 
+Use "add_tags" / "remove_tags" (lists of { id } or { name }) to change the tags of the issue — "fields" may be omitted then. Unknown names in add_tags are created if you have the tag_create_threshold access level. The response contains "tags" with added/removed/not_attached and the current tags. Requires tag_attach_threshold / tag_detach_threshold.
+
 The response is the updated issue. With response: "short" it holds only id, summary, status, resolution, updated_at, view_url and the fields that were changed (project after a move; custom_fields and notes narrowed to the changed entries; an appended note as { id, view_url }) — use it for routine changes. Default is "full"; it changes to "short" in ${REMOVAL_VERSION}.
 
-Steps run in order: move, fields, monitors, note${automate ? ' (the note runs before the fields when the status changes to "feedback" and MantisBT would otherwise end that status because of the note, unless view_state changes in the same call)' : ''}. If the move fails, no other step runs. Once one step succeeded, a later failure is reported inline ("fields_error" when the fields could not be changed after a move or note, "status_error" when an issue was assigned but its status could not follow, "notes_error" when a note edit was not applied, "monitors_error", "note_error") instead of failing the call — do not retry the steps that went through. Only if every requested step failed is the call an error.`,
+Steps run in order: move, fields, monitors, tags, note${automate ? ' (the note runs before the fields when the status changes to "feedback" and MantisBT would otherwise end that status because of the note, unless view_state changes in the same call)' : ''}. If the move fails, no other step runs. Once one step succeeded, a later failure is reported inline ("fields_error" when the fields could not be changed after a move or note, "status_error" when an issue was assigned but its status could not follow, "notes_error" when a note edit was not applied, "monitors_error", "tags_error", "note_error") instead of failing the call — do not retry the steps that went through. Only if every requested step failed is the call an error.`,
       inputSchema: z.object({
         issue_id: issueIdSchema.optional().describe('Numeric issue ID to update (required)'),
         id: issueIdSchema.optional().describe(deprecatedIssueParam('id')),
         move_to_project: z.preprocess(coerceJson, ref.optional()).describe('Move the issue to this project before any other step: { id } or { name }. Requires MantisBT 2.29 or newer. Use list_projects to find project IDs.'),
         add_monitors: z.array(z.string().min(1)).min(1).optional().describe('MantisBT login names to add as monitors (watchers) of the issue'),
         remove_monitors: z.array(z.string().min(1)).min(1).optional().describe('MantisBT login names to remove from the monitors of the issue; names that are not monitoring are ignored. Rejected when the server runs with MANTIS_DISABLE_DESTRUCTIVE=true'),
+        add_tags: optionalList(tagRefSchema, 'Tags to attach, each as { id } or { name }; unknown names are created'),
+        remove_tags: optionalList(tagRefSchema, 'Tags to detach, each as { id } or { name }; tags that are not attached are ignored'),
         dry_run: z.preprocess(coerceBool, z.boolean().optional()).describe('If true, return the patch payload that would be sent without actually updating the issue. Useful for previewing changes before committing them.'),
         note: z.string().min(1).optional().describe('Optional note text appended after a successful update (e.g. reason for a status change). Replaces a separate add_note call.'),
         note_view_state: z.enum(['public', 'private']).default('public').describe('Visibility of the appended note: "public" (default) or "private". Only used when "note" is set.'),
@@ -785,7 +790,7 @@ Steps run in order: move, fields, monitors, note${automate ? ' (the note runs be
             view_state: ref.optional(),
             custom_fields: z.array(customFieldEntry).optional(),
             notes: noteEditsSchema.optional(),
-          }).strict().optional().describe('Fields to update (partial update — only provided fields are changed; unknown keys are rejected). May be omitted when only move_to_project, add_monitors, remove_monitors or note are given.')
+          }).strict().optional().describe('Fields to update (partial update — only provided fields are changed; unknown keys are rejected). May be omitted when only move_to_project, add_monitors, remove_monitors, add_tags, remove_tags or note are given.')
         ),
       }),
       annotations: {
@@ -794,17 +799,18 @@ Steps run in order: move, fields, monitors, note${automate ? ' (the note runs be
         idempotentHint: false,
       },
     },
-    async ({ issue_id, id: legacyId, move_to_project, fields, dry_run, note, note_view_state, add_monitors, remove_monitors, response: responseMode }) => {
+    async ({ issue_id, id: legacyId, move_to_project, fields, dry_run, note, note_view_state, add_monitors, remove_monitors, add_tags, remove_tags, response: responseMode }) => {
       const resolved = requireIssueId(issue_id, legacyId);
       if ('error' in resolved) return errorResult(resolved.error);
       const id = resolved.value;
       const fieldChanges = fields ?? {};
       const hasFields = Object.keys(fieldChanges).length > 0;
       const hasMonitorChanges = add_monitors !== undefined || remove_monitors !== undefined;
+      const hasTagChanges = add_tags !== undefined || remove_tags !== undefined;
 
-      if (!hasFields && !hasMonitorChanges && note === undefined && move_to_project === undefined) {
+      if (!hasFields && !hasMonitorChanges && !hasTagChanges && note === undefined && move_to_project === undefined) {
         return {
-          content: [{ type: 'text', text: errorText('Nothing to update — pass fields, move_to_project, add_monitors, remove_monitors or note.') }],
+          content: [{ type: 'text', text: errorText('Nothing to update — pass fields, move_to_project, add_monitors, remove_monitors, add_tags, remove_tags or note.') }],
           isError: true,
         };
       }
@@ -822,6 +828,10 @@ Steps run in order: move, fields, monitors, note${automate ? ' (the note runs be
           content: [{ type: 'text', text: errorText(`${conflicting.join(', ')} appear(s) in both add_monitors and remove_monitors.`) }],
           isError: true,
         };
+      }
+      const conflictingTags = add_tags?.filter(tag => remove_tags?.some(other => isSameTag(tag, other))) ?? [];
+      if (conflictingTags.length > 0) {
+        return errorResult(`${conflictingTags.map(tag => tag.name ?? tag.id).join(', ')} appear(s) in both add_tags and remove_tags.`);
       }
 
       try {
@@ -841,6 +851,8 @@ Steps run in order: move, fields, monitors, note${automate ? ' (the note runs be
                 would_patch: { ...patchFields, ...automatic },
                 ...(add_monitors && { would_add_monitors: add_monitors }),
                 ...(remove_monitors && { would_remove_monitors: remove_monitors }),
+                ...(add_tags && { would_add_tags: add_tags }),
+                ...(remove_tags && { would_remove_tags: remove_tags }),
                 would_add_note: note ?? null,
               }, null, 2),
             }],
@@ -903,6 +915,16 @@ Steps run in order: move, fields, monitors, note${automate ? ' (the note runs be
           if (changes) response['monitors'] = changes;
           if (problems.length > 0) report.fail('monitors', 'changing monitors', problems.join(' '));
           else report.succeed();
+        }
+
+        if (hasTagChanges) {
+          const knownTags = latest ? latest.tags ?? [] : undefined;
+          const { changes, problems } = await applyTagChanges(client, id, add_tags, remove_tags, knownTags);
+          if (changes) {
+            response['tags'] = changes;
+            report.succeed();
+          }
+          if (problems.length > 0) report.fail('tags', 'changing tags', `${problems.join('; ')}.`);
         }
 
         if (note !== undefined && fieldsFailure !== undefined && fieldChanges.view_state !== undefined) {

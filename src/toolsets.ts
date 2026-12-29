@@ -9,7 +9,8 @@ export type Toolset = typeof TOOLSETS[number];
 
 /**
  * Group of every tool. A deprecated tool belongs to the group of its
- * replacement, so switching a group off hides old and new name together.
+ * replacement, so switching a group off hides old and new name together
+ * (exception: attach_tags and detach_tag).
  * tests/toolsets.test.ts checks this list against the registered tools in
  * both directions — keep it in sync when adding or removing a tool.
  */
@@ -31,6 +32,7 @@ export const TOOL_GROUPS: Readonly<Record<string, Toolset>> = {
   // links
   add_relationship: 'links',
   remove_relationship: 'links',
+  // deprecated → update_issue; they stay in links, as changing the group would be breaking (#9078)
   attach_tags: 'links',
   detach_tag: 'links',
   list_tags: 'links',

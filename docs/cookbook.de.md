@@ -131,7 +131,7 @@ Endet `MANTIS_BASE_URL` auf `/api/rest/index.php`, wird das index.php-Routing au
 
 Standardmäßig sind alle 44 Tools aktiv (Suche deaktiviert). Mit `MANTIS_TOOLSETS` lassen sich nur die benötigten Gruppen laden – das hält den Kontext des Modells kürzer. Mit `MANTIS_DISABLE_DESTRUCTIVE=true` werden alle destruktiven Tools ausgeblendet, unabhängig von den aktiven Gruppen; `update_issue` lehnt dann auch `remove_monitors` ab.
 
-Gültige Gruppennamen: `issues`, `notes`, `links`, `files`, `projects`, `versions`, `meta`, `search`. Ein unbekannter Name stoppt den Server beim Start mit einer Meldung, die die gültigen Namen auflistet. Veraltete Tools gehören immer zur gleichen Gruppe wie ihr Ersatz. Die vollständige Zuordnung von Gruppe zu Tools findet sich unter [Angebotene Tools einschränken im README](../README.de.md#angebotene-tools-einschränken).
+Gültige Gruppennamen: `issues`, `notes`, `links`, `files`, `projects`, `versions`, `meta`, `search`. Ein unbekannter Name stoppt den Server beim Start mit einer Meldung, die die gültigen Namen auflistet. Veraltete Tools gehören zur gleichen Gruppe wie ihr Ersatz, außer `attach_tags` und `detach_tag`: Sie bleiben in `links`. Die vollständige Zuordnung von Gruppe zu Tools findet sich unter [Angebotene Tools einschränken im README](../README.de.md#angebotene-tools-einschränken).
 
 **Beispiel A – Triage-Setup** (`issues`, `notes`, `meta`; keine destruktiven Operationen):
 
@@ -1608,7 +1608,50 @@ Entfernt eine Verknüpfung von einem Issue.
 
 ## Tags
 
+### Tags via update_issue ändern
+
+Hängt Tags an ein Issue an und/oder entfernt sie in einem einzigen `update_issue`-Aufruf. `fields` darf entfallen. Namen werden ohne Rücksicht auf Groß-/Kleinschreibung abgeglichen, die Tag-ID muss also nicht vorher ermittelt werden.
+
+**Tool:** `update_issue`
+
+**Parameter:**
++ `issue_id` – numerische Issue-ID
++ `add_tags` – _(optional)_ Array aus `{ "name": "..." }` oder `{ "id": N }`; unbekannte Namen werden angelegt, wenn die Zugriffsstufe `tag_create_threshold` erreicht ist
++ `remove_tags` – _(optional)_ Array aus `{ "name": "..." }` oder `{ "id": N }`; nicht angehängte Tags stehen in `not_attached`
+
+**Request:**
+
+```json
+{
+  "issue_id": 1042,
+  "add_tags": [{ "name": "regression" }],
+  "remove_tags": [{ "name": "needs-review" }],
+  "response": "short"
+}
+```
+
+**Response:**
+
+```json
+{
+  "id": 1042,
+  "view_url": "https://your-mantis.example.com/view.php?id=1042",
+  "tags": {
+    "added": [{ "id": 17, "name": "regression" }],
+    "removed": [{ "id": 14, "name": "needs-review" }],
+    "not_attached": [],
+    "current": [{ "id": 17, "name": "regression" }]
+  }
+}
+```
+
+> **Hinweis:** `added` nennt auch angeforderte Tags, die das Issue bereits hatte. Klappt nur ein Teil der Änderungen, enthält die Antwort zusätzlich `tags_error`.
+
+---
+
 ### Tags per Name anhängen
+
+> **Veraltet:** stattdessen `update_issue` mit `add_tags` verwenden – `attach_tags` wird in 2.0.0 entfernt.
 
 Hängt einen oder mehrere Tags per Name an ein Issue an. Unbekannte Tag-Namen werden automatisch angelegt.
 
@@ -1639,6 +1682,8 @@ Hängt einen oder mehrere Tags per Name an ein Issue an. Unbekannte Tag-Namen we
 ---
 
 ### Tag entfernen
+
+> **Veraltet:** stattdessen `update_issue` mit `remove_tags` verwenden – `detach_tag` wird in 2.0.0 entfernt.
 
 Entfernt einen Tag von einem Issue. Erfordert die numerische Tag-ID.
 

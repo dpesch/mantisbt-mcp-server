@@ -1,6 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { coerceBool, coerceJson } from '../coerce.js';
+import { coerceBool, optionalList } from '../coerce.js';
 import { MantisClient } from '../client.js';
 import type { MantisCategory, MantisIdName } from '../types.js';
 import { getVersionHint } from '../version-hint.js';
@@ -31,10 +31,7 @@ const PERMISSION_NOTE = 'Requires MantisBT 2.29 or newer and the manage_project_
 const ref = z.object({ id: z.coerce.number().int().positive().optional(), name: z.string().min(1).optional() })
   .refine(o => o.id !== undefined || o.name !== undefined, { message: "At least one of 'id' or 'name' must be provided" });
 const boolFlag = z.preprocess(coerceBool, z.boolean().optional());
-/** Optional non-empty list; some clients send it as a JSON string. */
-const list = <T extends z.ZodTypeAny>(item: T, what: string) =>
-  z.preprocess(coerceJson, z.array(item).min(1).optional()).describe(what);
-const ids = (what: string) => list(z.coerce.number().int().positive(), what);
+const ids = (what: string) => optionalList(z.coerce.number().int().positive(), what);
 
 const projectIdSchema = z.coerce.number().int().min(0).describe('Numeric project ID — use list_projects to discover project IDs. 0 means "All Projects": global categories live there.');
 
@@ -87,9 +84,9 @@ To delete categories or unlink custom fields use remove_project_items.
 Steps run in order: add_categories, update_categories, link_fields; each entry is sent on its own. Once one entry went through, failures are reported inline ("add_categories_error", "update_categories_error", "link_fields_error") instead of failing the call — do not retry what went through. Only if nothing succeeded is the call an error.`,
       inputSchema: z.object({
         project_id: projectIdSchema,
-        add_categories: list(newCategory, 'Categories to create'),
-        update_categories: list(categoryChange, 'Categories to change'),
-        link_fields: list(fieldLink, 'Custom fields to link to the project'),
+        add_categories: optionalList(newCategory, 'Categories to create'),
+        update_categories: optionalList(categoryChange, 'Categories to change'),
+        link_fields: optionalList(fieldLink, 'Custom fields to link to the project'),
       }),
       annotations: {
         readOnlyHint: false,

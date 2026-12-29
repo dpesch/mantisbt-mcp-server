@@ -131,7 +131,7 @@ When `MANTIS_BASE_URL` ends with `/api/rest/index.php`, index.php routing is ena
 
 By default all 44 tools are active (search off). Restrict them with `MANTIS_TOOLSETS` to keep the model's context shorter and load only what is needed for the task. Use `MANTIS_DISABLE_DESTRUCTIVE=true` to hide every destructive tool regardless of the active groups; `update_issue` then also rejects `remove_monitors`.
 
-Valid group names: `issues`, `notes`, `links`, `files`, `projects`, `versions`, `meta`, `search`. An unknown name stops the server at startup with a message listing the valid ones. Deprecated tools always belong to the same group as their replacement. For the complete group-to-tool mapping see [Limit the offered tools in the README](../README.md#limit-the-offered-tools).
+Valid group names: `issues`, `notes`, `links`, `files`, `projects`, `versions`, `meta`, `search`. An unknown name stops the server at startup with a message listing the valid ones. Deprecated tools belong to the same group as their replacement, except `attach_tags` and `detach_tag`, which stay in `links`. For the complete group-to-tool mapping see [Limit the offered tools in the README](../README.md#limit-the-offered-tools).
 
 **Example A — triage setup** (`issues`, `notes`, `meta`; no destructive operations):
 
@@ -1608,7 +1608,50 @@ Read `relationships[].id` from the response.
 
 ## Tags
 
+### Change tags via update_issue
+
+Attaches and/or detaches tags of an issue in a single `update_issue` call. `fields` may be omitted. Names are matched case-insensitively, so no tag ID has to be looked up first.
+
+**Tool:** `update_issue`
+
+**Parameters:**
++ `issue_id` — numeric issue ID
++ `add_tags` — _(optional)_ array of `{ "name": "..." }` or `{ "id": N }`; unknown names are created if you have the `tag_create_threshold` access level
++ `remove_tags` — _(optional)_ array of `{ "name": "..." }` or `{ "id": N }`; tags that are not attached are listed in `not_attached`
+
+**Request:**
+
+```json
+{
+  "issue_id": 1042,
+  "add_tags": [{ "name": "regression" }],
+  "remove_tags": [{ "name": "needs-review" }],
+  "response": "short"
+}
+```
+
+**Response:**
+
+```json
+{
+  "id": 1042,
+  "view_url": "https://your-mantis.example.com/view.php?id=1042",
+  "tags": {
+    "added": [{ "id": 17, "name": "regression" }],
+    "removed": [{ "id": 14, "name": "needs-review" }],
+    "not_attached": [],
+    "current": [{ "id": 17, "name": "regression" }]
+  }
+}
+```
+
+> **Note:** `added` also lists requested tags the issue already had. If only part of the changes went through, the response contains `tags_error` next to them.
+
+---
+
 ### Attach tags by name
+
+> **Deprecated:** use `update_issue` with `add_tags` instead — `attach_tags` will be removed in 2.0.0.
 
 Attaches one or more tags to an issue by name. Unknown tag names are automatically created.
 
@@ -1639,6 +1682,8 @@ Attaches one or more tags to an issue by name. Unknown tag names are automatical
 ---
 
 ### Detach a tag
+
+> **Deprecated:** use `update_issue` with `remove_tags` instead — `detach_tag` will be removed in 2.0.0.
 
 Removes a tag from an issue. Requires the numeric tag ID.
 

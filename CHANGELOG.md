@@ -9,6 +9,14 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
++ `update_issue` accepts `add_tags` and `remove_tags` (lists of `{ id }` or `{ name }`), so tags can be changed together with other fields and removed by name, without looking up the tag ID first. The response lists the changes and the current tags under `tags` (#9078).
+
+### Deprecated
+
++ `attach_tags` and `detach_tag` — use `update_issue` with `add_tags` / `remove_tags` instead. They still work, stay in the `links` group and will be removed in 2.0.0 (#9078).
+
 ### Documentation
 
 + The description of `delete_issue` now names what is deleted along with the issue, points to `update_issue` for finishing an issue instead, and states the required access level and parameter (#9141).

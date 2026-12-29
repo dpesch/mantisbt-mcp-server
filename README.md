@@ -108,7 +108,7 @@ Hidden tools are not listed and return "Tool … not found" when called.
 |---|---|
 | `issues` | `get_issue`, `list_issues`, `create_issue`, `update_issue`, `delete_issue`¹, `get_issues`†, `list_notes`†, `list_issue_files`†, `add_monitor`†, `remove_monitor`†¹ |
 | `notes` | `add_note`, `delete_note`¹ |
-| `links` | `add_relationship`, `remove_relationship`¹, `attach_tags`, `detach_tag`, `list_tags` |
+| `links` | `add_relationship`, `remove_relationship`¹, `list_tags`, `attach_tags`†, `detach_tag`† |
 | `files` | `upload_file`, `delete_file`¹ |
 | `projects` | `list_projects`, `get_project`, `update_project`, `remove_project_items`¹, `list_filters`, `get_project_categories`†, `get_project_users`†, `get_project_versions`†, `find_project_member`† |
 | `versions` | `create_version`, `update_version`, `delete_version`¹, `release_version`† |
@@ -117,7 +117,7 @@ Hidden tools are not listed and return "Tool … not found" when called.
 
 ¹ hidden by `MANTIS_DISABLE_DESTRUCTIVE=true` · † deprecated, removed in 2.0.0 · ² additionally requires `MANTIS_SEARCH_ENABLED=true`; without the `search` group the search module is not started at all
 
-Deprecated tools always belong to the same group as their replacement — disabling a group hides old and new name together.
+Deprecated tools belong to the same group as their replacement — disabling a group hides old and new name together. Exception: `attach_tags` and `detach_tag` stay in `links` until they are removed, while `update_issue` with `add_tags` / `remove_tags` belongs to `issues`.
 
 **Example A — triage setup** (issues, notes, and metadata; no destructive operations):
 
@@ -166,7 +166,7 @@ Deprecated tools always belong to the same group as their replacement — disabl
 | `get_issues` | **Deprecated:** use `get_issue` with `issue_ids` instead — will be removed in 2.0.0 |
 | `list_issues` | Filter issues by project, status, author, and more; optional `select` for field projection and `status` for client-side status filtering — canonical English status names (e.g. `"new"`, `"resolved"`) are matched by ID, making the filter language-independent on localized installations; `group_by` (`"status"`, `"handler"`, `"priority"`, `"category"`) returns counts per group instead of an issue list — all filters still apply, `page`, `page_size`, and `select` are ignored |
 | `create_issue` | Create a new issue; `severity` and `priority` must be canonical English names (e.g. `minor`, `major`, `normal`, `high`) — call `get_issue_schema` to see all valid values and their localized labels; optional `handler` parameter accepts a username as alternative to `handler_id` (resolved against project members); optional `custom_fields` to set custom field values; `response: "short"` returns only the core fields of the new issue instead of the whole issue (default `"full"`, changes to `"short"` in 2.0.0) |
-| `update_issue` | Update an existing issue by `issue_id` (the former `id` still works but is deprecated and will be removed in 2.0.0; the summary must be a single line of at most 128 characters; a status change outside the MantisBT workflow is rejected with the allowed next statuses); enum fields (`status`, `priority`, `severity`, `resolution`, `reproducibility`) accept canonical English names, localized names, or numeric IDs — the server resolves names to IDs automatically; supports `custom_fields` and an optional `note` parameter that appends a note in the same call; `fields` may be omitted when only `move_to_project`, `add_monitors`, `remove_monitors`, or `note` are given; `move_to_project` (`{ id }` or `{ name }`, MantisBT 2.29+) moves the issue to another project before the other steps; use `add_monitors` / `remove_monitors` (arrays of login names) to add or remove watchers — the response includes a `monitors` key with the current and changed monitor lists; use `fields.notes` to edit existing notes by ID (note ID from `get_issue`); `response: "short"` returns only the core fields and the changed ones instead of the whole issue with notes and history (default `"full"`, changes to `"short"` in 2.0.0) |
+| `update_issue` | Update an existing issue by `issue_id` (the former `id` still works but is deprecated and will be removed in 2.0.0; the summary must be a single line of at most 128 characters; a status change outside the MantisBT workflow is rejected with the allowed next statuses); enum fields (`status`, `priority`, `severity`, `resolution`, `reproducibility`) accept canonical English names, localized names, or numeric IDs — the server resolves names to IDs automatically; supports `custom_fields` and an optional `note` parameter that appends a note in the same call; `fields` may be omitted when only `move_to_project`, `add_monitors`, `remove_monitors`, `add_tags`, `remove_tags`, or `note` are given; `add_tags` / `remove_tags` (arrays of `{ id }` or `{ name }`) attach and detach tags; `move_to_project` (`{ id }` or `{ name }`, MantisBT 2.29+) moves the issue to another project before the other steps; use `add_monitors` / `remove_monitors` (arrays of login names) to add or remove watchers — the response includes a `monitors` key with the current and changed monitor lists; use `fields.notes` to edit existing notes by ID (note ID from `get_issue`); `response: "short"` returns only the core fields and the changed ones instead of the whole issue with notes and history (default `"full"`, changes to `"short"` in 2.0.0) |
 | `delete_issue` | Delete an issue by `issue_id` (the former `id` still works but is deprecated and will be removed in 2.0.0) |
 
 ### Notes
@@ -204,8 +204,8 @@ Deprecated tools always belong to the same group as their replacement — disabl
 | Tool | Description |
 |---|---|
 | `list_tags` | List all available tags; falls back to the metadata cache when `GET /tags` returns 404 (run `get_metadata` with `refresh: true` first to populate) |
-| `attach_tags` | Attach tags to an issue |
-| `detach_tag` | Remove a tag from an issue |
+| `attach_tags` | **Deprecated:** use `update_issue` with `add_tags` instead — will be removed in 2.0.0 |
+| `detach_tag` | **Deprecated:** use `update_issue` with `remove_tags` instead — will be removed in 2.0.0 |
 
 ### Projects
 

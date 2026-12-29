@@ -108,7 +108,7 @@ Ausgeblendete Tools werden nicht aufgelistet und liefern »Tool … not found«,
 |---|---|
 | `issues` | `get_issue`, `list_issues`, `create_issue`, `update_issue`, `delete_issue`¹, `get_issues`†, `list_notes`†, `list_issue_files`†, `add_monitor`†, `remove_monitor`†¹ |
 | `notes` | `add_note`, `delete_note`¹ |
-| `links` | `add_relationship`, `remove_relationship`¹, `attach_tags`, `detach_tag`, `list_tags` |
+| `links` | `add_relationship`, `remove_relationship`¹, `list_tags`, `attach_tags`†, `detach_tag`† |
 | `files` | `upload_file`, `delete_file`¹ |
 | `projects` | `list_projects`, `get_project`, `update_project`, `remove_project_items`¹, `list_filters`, `get_project_categories`†, `get_project_users`†, `get_project_versions`†, `find_project_member`† |
 | `versions` | `create_version`, `update_version`, `delete_version`¹, `release_version`† |
@@ -117,7 +117,7 @@ Ausgeblendete Tools werden nicht aufgelistet und liefern »Tool … not found«,
 
 ¹ wird von `MANTIS_DISABLE_DESTRUCTIVE=true` ausgeblendet · † veraltet, wird in 2.0.0 entfernt · ² erfordert zusätzlich `MANTIS_SEARCH_ENABLED=true`; ohne die Gruppe `search` wird das Such-Modul gar nicht gestartet
 
-Veraltete Tools gehören immer zur gleichen Gruppe wie ihr Ersatz – eine Gruppe zu deaktivieren blendet sowohl den alten als auch den neuen Namen aus.
+Veraltete Tools gehören zur gleichen Gruppe wie ihr Ersatz – eine Gruppe zu deaktivieren blendet sowohl den alten als auch den neuen Namen aus. Ausnahme: `attach_tags` und `detach_tag` bleiben bis zu ihrer Entfernung in `links`, `update_issue` mit `add_tags` / `remove_tags` gehört dagegen zu `issues`.
 
 **Beispiel A – Triage-Setup** (Issues, Notizen und Metadaten; keine destruktiven Operationen):
 
@@ -166,7 +166,7 @@ Veraltete Tools gehören immer zur gleichen Gruppe wie ihr Ersatz – eine Grupp
 | `get_issues` | **Veraltet:** stattdessen `get_issue` mit `issue_ids` verwenden – wird in 2.0.0 entfernt |
 | `list_issues` | Issues nach Projekt, Status, Autor u.v.m. filtern; optionales `select` für Feldprojektion und `status` für clientseitige Statusfilterung – kanonische englische Statusnamen (z.B. `"new"`, `"resolved"`) werden per ID abgeglichen und funktionieren damit sprachunabhängig auf lokalisierten Installationen; `group_by` (`"status"`, `"handler"`, `"priority"`, `"category"`) liefert statt einer Issue-Liste Zählwerte pro Gruppe – alle Filter greifen weiterhin, `page`, `page_size` und `select` werden ignoriert |
 | `create_issue` | Neues Issue anlegen; `severity` und `priority` müssen kanonische englische Namen sein (z.B. `minor`, `major`, `normal`, `high`) – `get_issue_schema` aufrufen, um alle gültigen Werte und deren lokalisierte Bezeichnungen zu sehen; optionaler `handler`-Parameter akzeptiert einen Benutzernamen als Alternative zu `handler_id` (wird gegen die Projektmitglieder aufgelöst); optionales `custom_fields` zum Setzen benutzerdefinierter Felder; `response: "short"` liefert statt des ganzen Issues nur dessen Kernfelder (Standard `"full"`, ab 2.0.0 `"short"`) |
-| `update_issue` | Bestehendes Issue per `issue_id` bearbeiten (das bisherige `id` funktioniert weiter, ist aber veraltet und wird in 2.0.0 entfernt; die Zusammenfassung muss einzeilig sein und darf höchstens 128 Zeichen haben; ein Statuswechsel außerhalb des MantisBT-Workflows wird mit den erlaubten nächsten Status abgelehnt); Enum-Felder (`status`, `priority`, `severity`, `resolution`, `reproducibility`) akzeptieren kanonische englische Namen, lokalisierte Namen oder numerische IDs – der Server löst Namen automatisch zu IDs auf; unterstützt `custom_fields` sowie einen optionalen `note`-Parameter, der im selben Aufruf eine Notiz anhängt; `fields` darf entfallen, wenn nur `move_to_project`, `add_monitors`, `remove_monitors` oder `note` angegeben werden; `move_to_project` (`{ id }` oder `{ name }`, MantisBT 2.29+) verschiebt das Issue vor allen anderen Schritten in ein anderes Projekt; mit `add_monitors` / `remove_monitors` (Arrays von Login-Namen) können Beobachter hinzugefügt oder entfernt werden – die Antwort enthält einen `monitors`-Schlüssel mit der aktuellen und der geänderten Beobachterliste; mit `fields.notes` lassen sich bestehende Notizen per ID bearbeiten (Notiz-ID aus `get_issue`); `response: "short"` liefert statt des ganzen Issues mit Notizen und Historie nur die Kernfelder und die geänderten Felder (Standard `"full"`, ab 2.0.0 `"short"`) |
+| `update_issue` | Bestehendes Issue per `issue_id` bearbeiten (das bisherige `id` funktioniert weiter, ist aber veraltet und wird in 2.0.0 entfernt; die Zusammenfassung muss einzeilig sein und darf höchstens 128 Zeichen haben; ein Statuswechsel außerhalb des MantisBT-Workflows wird mit den erlaubten nächsten Status abgelehnt); Enum-Felder (`status`, `priority`, `severity`, `resolution`, `reproducibility`) akzeptieren kanonische englische Namen, lokalisierte Namen oder numerische IDs – der Server löst Namen automatisch zu IDs auf; unterstützt `custom_fields` sowie einen optionalen `note`-Parameter, der im selben Aufruf eine Notiz anhängt; `fields` darf entfallen, wenn nur `move_to_project`, `add_monitors`, `remove_monitors`, `add_tags`, `remove_tags` oder `note` angegeben werden; `add_tags` / `remove_tags` (Arrays aus `{ id }` oder `{ name }`) hängen Tags an und entfernen sie; `move_to_project` (`{ id }` oder `{ name }`, MantisBT 2.29+) verschiebt das Issue vor allen anderen Schritten in ein anderes Projekt; mit `add_monitors` / `remove_monitors` (Arrays von Login-Namen) können Beobachter hinzugefügt oder entfernt werden – die Antwort enthält einen `monitors`-Schlüssel mit der aktuellen und der geänderten Beobachterliste; mit `fields.notes` lassen sich bestehende Notizen per ID bearbeiten (Notiz-ID aus `get_issue`); `response: "short"` liefert statt des ganzen Issues mit Notizen und Historie nur die Kernfelder und die geänderten Felder (Standard `"full"`, ab 2.0.0 `"short"`) |
 | `delete_issue` | Issue per `issue_id` löschen (das bisherige `id` funktioniert weiter, ist aber veraltet und wird in 2.0.0 entfernt) |
 
 ### Notizen
@@ -204,8 +204,8 @@ Veraltete Tools gehören immer zur gleichen Gruppe wie ihr Ersatz – eine Grupp
 | Tool | Beschreibung |
 |---|---|
 | `list_tags` | Alle verfügbaren Tags auflisten; greift auf den Metadaten-Cache zurück, wenn `GET /tags` mit 404 antwortet (vorher `get_metadata` mit `refresh: true` ausführen) |
-| `attach_tags` | Tags an ein Issue hängen |
-| `detach_tag` | Tag von einem Issue entfernen |
+| `attach_tags` | **Veraltet:** stattdessen `update_issue` mit `add_tags` verwenden – wird in 2.0.0 entfernt |
+| `detach_tag` | **Veraltet:** stattdessen `update_issue` mit `remove_tags` verwenden – wird in 2.0.0 entfernt |
 
 ### Projekte
 
