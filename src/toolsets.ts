@@ -43,6 +43,7 @@ export const TOOL_GROUPS: Readonly<Record<string, Toolset>> = {
   list_projects: 'projects',
   get_project: 'projects',
   list_filters: 'projects',
+  create_project: 'projects',
   update_project: 'projects',
   remove_project_items: 'projects',
   get_project_categories: 'projects', // deprecated → get_project
@@ -94,11 +95,14 @@ export interface ToolFilter {
   toolsets: ReadonlySet<Toolset>;
   /** Hide every tool whose annotations say destructiveHint: true. */
   disableDestructive: boolean;
+  /** Offer create_project, which needs rights that only administrators have by default. */
+  createProject: boolean;
 }
 
 /**
  * Returns the server with registerTool filtered: tools of disabled groups and,
- * with disableDestructive, destructive tools are skipped. Everything else
+ * with disableDestructive, destructive tools are skipped, as is create_project
+ * unless enabled. Everything else
  * (resources, prompts, connect, …) passes through unchanged. The register*Tools
  * functions receive this instead of the server and need no changes.
  */
@@ -115,6 +119,7 @@ export function filterToolRegistration(server: McpServer, filter: ToolFilter): M
     // No caller uses registerTool's return value.
     if (!filter.toolsets.has(group)) return undefined;
     if (filter.disableDestructive && config.annotations?.destructiveHint === true) return undefined;
+    if (!filter.createProject && name === 'create_project') return undefined;
     return server.registerTool(name, config as never, callback as never);
   }) as RegisterTool;
 

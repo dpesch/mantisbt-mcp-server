@@ -13,7 +13,7 @@ A [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server that i
 ## Requirements
 
 + Node.js ≥ 22
-+ MantisBT installation with REST API enabled (version 2.23+); some tools need MantisBT 2.29+ (`update_issue` with `move_to_project`, `delete_file`, `update_project`, `remove_project_items`) — on 2.29+ the server sends the API token as `Authorization: Bearer`
++ MantisBT installation with REST API enabled (version 2.23+); some tools need MantisBT 2.29+ (`update_issue` with `move_to_project`, `delete_file`, categories and custom fields in `update_project`, `remove_project_items`) — on 2.29+ the server sends the API token as `Authorization: Bearer`
 + MantisBT API token (create under *My Account → API Tokens*)
 
 ## Installation
@@ -91,6 +91,7 @@ npm run build
 | `MANTIS_UPLOAD_DIR` | – | – | Restrict `upload_file`'s `file_path` to files within this directory (path traversal via `../` and symbolic links that lead outside are blocked; keep the directory unwritable for less trusted users, as a link swapped in between check and read is not caught). In **stdio mode** `file_path` is unrestricted unless this is set — **setting it is recommended in stdio mode as well** (see [Security considerations](#security-considerations)); starting with 2.0.0, `file_path` will be disabled in stdio mode too unless it is set. In **HTTP mode** `file_path` reads from the server's filesystem, so it is **disabled unless this variable is set** — HTTP clients should upload via the `content` (Base64) parameter instead. For requests with the caller's own MantisBT key, `file_path` stays disabled even then, because the directory is shared by all callers. |
 | `MANTIS_TOOLSETS` | – | – (all) | Comma-separated list of tool groups to offer: `issues`, `notes`, `links`, `files`, `projects`, `versions`, `meta`, `search` (case-insensitive). Unset or empty means all groups. The `search` group additionally requires `MANTIS_SEARCH_ENABLED=true`; without the group the search module is not started at all. An unknown group name stops the server at startup with a message listing the valid names. See [Limit the offered tools](#limit-the-offered-tools) and the [cookbook](docs/cookbook.md#offer-only-some-tool-groups). |
 | `MANTIS_DISABLE_DESTRUCTIVE` | – | `false` | Set to `true` to hide every destructive tool — `delete_issue`, `delete_note`, `delete_file`, `delete_version`, `remove_project_items`, `remove_relationship`, `remove_monitor` — regardless of the active groups. Hidden tools are not listed and return "Tool … not found" when called. `update_issue` then also rejects `remove_monitors`. |
+| `MANTIS_CREATE_PROJECT` | – | `false` | Set to `true` to offer `create_project`. MantisBT must also allow the account to create projects, by default only administrators may. The [cookbook](docs/cookbook.md#allow-a-single-account-to-create-projects) shows how to allow it for a single account. |
 | `MANTIS_STATUS_AUTOMATION` | – | `true` | `update_issue` adjusts status and resolution the way the MantisBT web interface does: assigning moves an issue to "assigned", resolving sets a missing resolution, reopening sets "reopened". Set to `false` to send exactly the fields that were passed. See the [cookbook](docs/cookbook.md#status-changes-as-in-the-web-interface). |
 
 **"Missing required MantisBT configuration" although the variables are set?** MCP clients with a graphical interface do not read shell files such as `.bashrc` or `.zshrc`, so variables exported there never reach the server. Enter them in the `env` block of the client's MCP configuration (see [Installation](#installation)) and restart the client.
@@ -110,12 +111,12 @@ Hidden tools are not listed and return "Tool … not found" when called.
 | `notes` | `add_note`, `delete_note`¹ |
 | `links` | `add_relationship`, `remove_relationship`¹, `list_tags`, `attach_tags`†, `detach_tag`† |
 | `files` | `upload_file`, `delete_file`¹ |
-| `projects` | `list_projects`, `get_project`, `update_project`, `remove_project_items`¹, `list_filters`, `get_project_categories`†, `get_project_users`†, `get_project_versions`†, `find_project_member`† |
+| `projects` | `list_projects`, `get_project`, `create_project`³, `update_project`, `remove_project_items`¹, `list_filters`, `get_project_categories`†, `get_project_users`†, `get_project_versions`†, `find_project_member`† |
 | `versions` | `create_version`, `update_version`, `delete_version`¹, `release_version`† |
 | `meta` | `get_metadata`, `get_issue_schema`, `get_config`, `get_version`, `get_current_user`, `get_metadata_full`†, `sync_metadata`†, `get_search_index_status`† ², `get_issue_fields`†, `get_issue_enums`†, `get_mcp_version`†, `get_mantis_version`†, `list_languages`† |
 | `search` | `search_issues`, `rebuild_search_index` ² |
 
-¹ hidden by `MANTIS_DISABLE_DESTRUCTIVE=true` · † deprecated, removed in 2.0.0 · ² additionally requires `MANTIS_SEARCH_ENABLED=true`; without the `search` group the search module is not started at all
+¹ hidden by `MANTIS_DISABLE_DESTRUCTIVE=true` · † deprecated, removed in 2.0.0 · ² additionally requires `MANTIS_SEARCH_ENABLED=true`; without the `search` group the search module is not started at all · ³ only with `MANTIS_CREATE_PROJECT=true`
 
 Deprecated tools belong to the same group as their replacement — disabling a group hides old and new name together. Exception: `attach_tags` and `detach_tag` stay in `links` until they are removed, while `update_issue` with `add_tags` / `remove_tags` belongs to `issues`.
 
@@ -213,7 +214,8 @@ Deprecated tools belong to the same group as their replacement — disabling a g
 |---|---|
 | `list_projects` | List all accessible projects; returns normalized project data (consistent with the metadata cache) |
 | `get_project` | Get one project's master data (id, name, status, enabled, subprojects) plus, on request, its categories, users and/or versions in one call; `access_level` and `member_query` imply `users`; `obsolete`/`inherit` imply `versions` |
-| `update_project` | Add categories (`add_categories`), rename, reassign or disable them (`update_categories`) and link custom fields (`link_fields`); `project_id: 0` addresses global categories; requires MantisBT 2.29 or newer and `manage_project_threshold`; `link_fields` additionally needs `custom_field_link_threshold` |
+| `create_project` | Create a project; only `name` is required, optional `description`, `view_state`, `status`, `enabled` and `inherit_global`; only offered with `MANTIS_CREATE_PROJECT=true`; requires `create_project_threshold` (MantisBT default: administrator) |
+| `update_project` | Rename the project (`name`), add categories (`add_categories`), rename, reassign or disable them (`update_categories`) and link custom fields (`link_fields`); `project_id: 0` addresses global categories; requires `manage_project_threshold` and, except for renaming the project, MantisBT 2.29 or newer; `link_fields` additionally needs `custom_field_link_threshold` |
 | `remove_project_items` | Permanently delete categories (`delete_categories`) and unlink custom fields (`unlink_fields`) from a project; requires MantisBT 2.29 or newer and `manage_project_threshold`; hidden by `MANTIS_DISABLE_DESTRUCTIVE=true` |
 | `get_project_versions` | **Deprecated:** use `get_project` with `include: ["versions"]` instead — will be removed in 2.0.0 |
 | `create_version` | Create a new version in a project; returns the created version object (id, name, description, released, obsolete, timestamp); requires `manage_project_threshold` (default: manager) |

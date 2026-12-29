@@ -63,6 +63,10 @@ export const MANTIS_FIXED_RESOLUTION_ID = 20;
 export const MANTIS_REOPENED_RESOLUTION_ID = 30;
 export const MANTIS_DUPLICATE_RESOLUTION_ID = 60;
 
+/** MantisBT default IDs of the project status and of the view state. */
+export const MANTIS_PROJECT_STATUS_IDS = { development: 10, release: 30, stable: 50, obsolete: 70 } as const;
+export const MANTIS_VIEW_STATE_IDS = { public: 10, private: 50 } as const;
+
 // ---------------------------------------------------------------------------
 // Canonical English enum names for standard MantisBT installations.
 // Keyed by the enum group name (without _enum_string suffix).

@@ -1,14 +1,17 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { coerceBool, optionalList } from '../coerce.js';
-import { MantisClient } from '../client.js';
-import type { MantisCategory, MantisIdName } from '../types.js';
+import { MantisApiError, MantisClient } from '../client.js';
+import type { MantisCategory, MantisIdName, MantisProject } from '../types.js';
 import { getVersionHint } from '../version-hint.js';
 import { MetadataCache } from '../cache.js';
+import { MANTIS_PROJECT_STATUS_IDS, MANTIS_VIEW_STATE_IDS } from '../constants.js';
 import { requiresMantis229 } from '../mantis-features.js';
-import { runEach, StepReport } from '../step-report.js';
+import { messageOf, runEach, StepReport } from '../step-report.js';
+import { normalizeProject } from './metadata.js';
 
-// Project categories and custom field links via the REST endpoints of
+// Creating and renaming projects (#9077); every supported MantisBT version can
+// do that. Project categories and custom field links via the REST endpoints of
 // MantisBT 2.29 (#8832). Adding and changing lives in update_project;
 // deleting and unlinking in remove_project_items, which is marked destructive
 // so MCP clients ask first and MANTIS_DISABLE_DESTRUCTIVE hides it.
@@ -53,6 +56,27 @@ const fieldLink = z.object({
   sequence: z.coerce.number().int().optional().describe('Display order in the project; default: after the fields already linked'),
 }).strict();
 
+const projectName = z.string().trim().min(1).max(128);
+
+/** Enum given by name, sent by ID: MantisBT replaces a name it does not know by a default value. */
+const enumById = <K extends string>(idsByName: Readonly<Record<K, number>>) =>
+  z.enum(Object.keys(idsByName) as [K, ...K[]]).transform(name => ({ id: idsByName[name] }));
+
+// The REST API of MantisBT ignored a create_project_threshold set for one user (seen on 2.30-dev)
+const CREATE_THRESHOLD_HINT = '. MantisBT may ignore a value that is set for this user only, even if get_config shows it; ' +
+  'see "Create a project" in the cookbook of this MCP server for a way to allow it for a single account';
+
+/** Error text for creating or renaming a project: names the taken name or the missing threshold. */
+function projectErrorText(error: unknown, name: string, threshold: string, hint = ''): string {
+  const message = messageOf(error);
+  if (!(error instanceof MantisApiError)) return message;
+  // The wording differs per version: "not unique", "already exists", or 409 "name conflict"
+  if (error.statusCode === 409 || (error.statusCode === 400 && /not unique|already exists/i.test(message))) {
+    return `A project named "${name}" already exists. Project names are unique in MantisBT, also across projects you cannot see`;
+  }
+  return error.statusCode === 403 ? `${message} — requires the ${threshold} access level${hint}` : message;
+}
+
 /** Drops undefined values so the request only carries what the caller set. */
 function definedFields(fields: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined));
@@ -66,6 +90,48 @@ export function registerProjectAdminTools(server: McpServer, client: MantisClien
   const endpoint = <T>(feature: string, call: () => Promise<T>) => requiresMantis229(client, feature, call);
 
   // ---------------------------------------------------------------------------
+  // create_project
+  // ---------------------------------------------------------------------------
+
+  server.registerTool(
+    'create_project',
+    {
+      title: 'Create Project',
+      description: `Create a new MantisBT project. Returns the created project with its id, status, view_state, enabled, inherit_global and your access_level in it.
+
+Only "name" is required; it must be unique among all projects, including those you cannot see. Check list_projects first. This server cannot delete projects, so create one only when the user asked for it.
+
+If you would have no manager access to the new project, MantisBT adds you to it as a member. Add categories afterwards with update_project and versions with create_version.
+
+Requires the create_project_threshold access level (MantisBT default: administrator). Only offered when the server runs with MANTIS_CREATE_PROJECT=true.`,
+      inputSchema: z.object({
+        name: projectName.describe('Project name (required), unique, at most 128 characters'),
+        description: z.string().optional().describe('Project description'),
+        view_state: enumById(MANTIS_VIEW_STATE_IDS).optional().describe('"public": visible to all users; "private": only to its members and administrators. Default: the default_project_view_status of the MantisBT installation, normally "public"'),
+        status: enumById(MANTIS_PROJECT_STATUS_IDS).optional().describe('Development status of the project (default: "development")'),
+        enabled: boolFlag.describe('false creates the project disabled (default true)'),
+        inherit_global: boolFlag.describe('Whether the global categories are available in the project (default true)'),
+      }),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+      },
+    },
+    async (fields) => {
+      try {
+        const { project } = await client.post<{ project: MantisProject & { inherit_global?: boolean } }>('projects', definedFields(fields));
+        // The cache has no users of the new project, so it is fetched anew
+        await cache?.invalidate();
+        const result = { ...normalizeProject(project), inherit_global: project.inherit_global };
+        return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+      } catch (error) {
+        return { content: [{ type: 'text', text: errorText(projectErrorText(error, fields.name, 'create_project_threshold', CREATE_THRESHOLD_HINT)) }], isError: true };
+      }
+    }
+  );
+
+  // ---------------------------------------------------------------------------
   // update_project
   // ---------------------------------------------------------------------------
 
@@ -73,17 +139,19 @@ export function registerProjectAdminTools(server: McpServer, client: MantisClien
     'update_project',
     {
       title: 'Update Project',
-      description: `Add or change categories of a MantisBT project and link custom fields to it. ${PERMISSION_NOTE}
+      description: `Rename a MantisBT project, add or change its categories and link custom fields to it. ${PERMISSION_NOTE} Renaming works with every supported MantisBT version.
 
+- name: new name of the project, unique among all projects; returned under "name".
 - add_categories: [{ name, handler?: { id } | { name }, enabled? }] — returns the created categories under "categories_added".
 - update_categories: [{ id, name?, handler?: { id } | { name } | null, enabled? }] — returns the changed categories under "categories_updated". The category must belong to project_id itself (global categories: project_id 0).
 - link_fields: [{ id, sequence? }] — links custom fields to the project (an already linked field only gets the new sequence); returns their IDs under "fields_linked".
 
 To delete categories or unlink custom fields use remove_project_items.
 
-Steps run in order: add_categories, update_categories, link_fields; each entry is sent on its own. Once one entry went through, failures are reported inline ("add_categories_error", "update_categories_error", "link_fields_error") instead of failing the call — do not retry what went through. Only if nothing succeeded is the call an error.`,
+Steps run in order: name, add_categories, update_categories, link_fields; each entry is sent on its own. Once one entry went through, failures are reported inline ("name_error", "add_categories_error", "update_categories_error", "link_fields_error") instead of failing the call — do not retry what went through. Only if nothing succeeded is the call an error.`,
       inputSchema: z.object({
         project_id: projectIdSchema,
+        name: projectName.optional().describe('New project name, at most 128 characters; not for project_id 0'),
         add_categories: optionalList(newCategory, 'Categories to create'),
         update_categories: optionalList(categoryChange, 'Categories to change'),
         link_fields: optionalList(fieldLink, 'Custom fields to link to the project'),
@@ -94,15 +162,29 @@ Steps run in order: add_categories, update_categories, link_fields; each entry i
         idempotentHint: false,
       },
     },
-    async ({ project_id, add_categories, update_categories, link_fields }) => {
-      if (!add_categories && !update_categories && !link_fields) {
+    async ({ project_id, name, add_categories, update_categories, link_fields }) => {
+      if (name === undefined && !add_categories && !update_categories && !link_fields) {
         return {
-          content: [{ type: 'text', text: errorText('Nothing to change — pass add_categories, update_categories or link_fields.') }],
+          content: [{ type: 'text', text: errorText('Nothing to change — pass name, add_categories, update_categories or link_fields.') }],
           isError: true,
         };
       }
+      if (name !== undefined && project_id === 0) {
+        return { content: [{ type: 'text', text: errorText('Project 0 stands for "All Projects" and cannot be renamed.') }], isError: true };
+      }
 
       const report = new StepReport(`Project #${project_id}`, { project_id });
+
+      if (name !== undefined) {
+        try {
+          const { project } = await client.patch<{ project: MantisProject }>(`projects/${project_id}`, { name });
+          // Categories and parent projects in the cache carry the name as well
+          await cache?.invalidate();
+          report.recordChanges('name', 'renaming the project', { changes: project.name, problems: [] });
+        } catch (error) {
+          report.fail('name', 'renaming the project', `${projectErrorText(error, name, 'manage_project_threshold')}.`);
+        }
+      }
 
       if (add_categories) {
         const outcome = await runEach(add_categories, c => `category "${c.name}"`, c => endpoint('Adding categories',

@@ -130,7 +130,7 @@ Endet `MANTIS_BASE_URL` auf `/api/rest/index.php`, wird das index.php-Routing au
 
 ### Nur bestimmte Tool-Gruppen anbieten
 
-Standardmäßig sind alle 44 Tools aktiv (Suche deaktiviert). Mit `MANTIS_TOOLSETS` lassen sich nur die benötigten Gruppen laden – das hält den Kontext des Modells kürzer. Mit `MANTIS_DISABLE_DESTRUCTIVE=true` werden alle destruktiven Tools ausgeblendet, unabhängig von den aktiven Gruppen; `update_issue` lehnt dann auch `remove_monitors` ab.
+Standardmäßig sind 44 Tools aktiv (Suche und `create_project` deaktiviert). Mit `MANTIS_TOOLSETS` lassen sich nur die benötigten Gruppen laden – das hält den Kontext des Modells kürzer. Mit `MANTIS_DISABLE_DESTRUCTIVE=true` werden alle destruktiven Tools ausgeblendet, unabhängig von den aktiven Gruppen; `update_issue` lehnt dann auch `remove_monitors` ab.
 
 Gültige Gruppennamen: `issues`, `notes`, `links`, `files`, `projects`, `versions`, `meta`, `search`. Ein unbekannter Name stoppt den Server beim Start mit einer Meldung, die die gültigen Namen auflistet. Veraltete Tools gehören zur gleichen Gruppe wie ihr Ersatz, außer `attach_tags` und `detach_tag`: Sie bleiben in `links`. Die vollständige Zuordnung von Gruppe zu Tools findet sich unter [Angebotene Tools einschränken im README](../README.de.md#angebotene-tools-einschränken).
 
@@ -2609,6 +2609,108 @@ Version 7 deleted successfully.
 
 ---
 
+### Projekt anlegen
+
+Legt ein neues Projekt an. Das Tool ist standardmäßig aus: Es wird nur angeboten, wenn der Server mit `MANTIS_CREATE_PROJECT=true` läuft, und MantisBT muss dem Konto das Anlegen erlauben (`create_project_threshold`, Standard: Administrator). Siehe [Einem einzelnen Konto das Anlegen von Projekten erlauben](#einem-einzelnen-konto-das-anlegen-von-projekten-erlauben).
+
+**Tool:** `create_project`
+
+**Parameter:**
++ `name` – Projektname, unter allen Projekten eindeutig, höchstens 128 Zeichen
++ `description` – _(optional)_ Projektbeschreibung
++ `view_state` – _(optional)_ `"public"` oder `"private"`; Standard: `default_project_view_status` der Installation, normalerweise öffentlich
++ `status` – _(optional)_ `"development"` (Standard), `"release"`, `"stable"` oder `"obsolete"`
++ `enabled` – _(optional)_ `false` legt das Projekt deaktiviert an, Standard `true`
++ `inherit_global` – _(optional)_ ob die globalen Kategorien verfügbar sind, Standard `true`
+
+**Request:**
+
+```json
+{
+  "name": "Customer Portal",
+  "description": "Self-service portal for customers",
+  "view_state": "private"
+}
+```
+
+**Response:**
+
+```json
+{
+  "id": 27,
+  "name": "Customer Portal",
+  "description": "Self-service portal for customers",
+  "status": { "id": 10, "name": "development" },
+  "enabled": true,
+  "view_state": { "id": 50, "name": "private" },
+  "access_level": { "id": 70, "label": "manager" },
+  "inherit_global": true
+}
+```
+
+> **Hinweis:** Projektnamen sind eindeutig, auch über Projekte hinweg, die man selbst nicht sieht. Fehlen im neuen Projekt die Manager-Rechte, etwa bei einem privaten, trägt MantisBT die anlegende Person dort als Mitglied ein. Löschen kann der MCP-Server Projekte nicht, das geht nur in der Weboberfläche von MantisBT.
+
+#### Einem einzelnen Konto das Anlegen von Projekten erlauben
+
+Standardmäßig dürfen nur Administratoren Projekte anlegen. Dafür muss weder `create_project_threshold` auf 70 sinken (das erlaubt es allen Managern) noch das Konto Administrator werden: Es genügt eine eigene Zugriffsstufe zwischen Manager und Administrator.
+
+1. Die Stufe in `config/config_inc.php` von MantisBT ergänzen und für das Anlegen von Projekten verlangen. Sind die Zugriffsstufen dort schon angepasst, die vorhandene Liste erweitern:
+
+```php
+$g_access_levels_enum_string = '10:viewer,25:reporter,40:updater,55:developer,70:manager,75:project_creator,90:administrator';
+$g_create_project_threshold = 75;
+```
+
+2. Der Stufe in `config/custom_strings_inc.php` einen Namen geben, sonst zeigt die Weboberfläche `@75@`:
+
+```php
+$s_access_levels_enum_string = '10:Betrachter,25:Reporter,40:Tester,55:Entwickler,70:Manager,75:Projektanleger,90:Administrator';
+```
+
+3. Im Konfigurationsbericht der MantisBT-Verwaltung (`adm_config_report.php`) vorhandene Einträge für `create_project_threshold` und `access_levels_enum_string` löschen: Werte in der Datenbank haben Vorrang vor der Datei.
+4. In der Benutzerverwaltung dem Konto die globale Zugriffsstufe »Projektanleger« geben. Schwellenwerte bis einschließlich Manager erfüllt es weiterhin.
+5. Das Tool im `env`-Block der MCP-Konfiguration einschalten und den Client neu starten:
+
+```json
+"env": {
+  "MANTIS_CREATE_PROJECT": "true"
+}
+```
+
+> **Hinweis:** `create_project_threshold` nicht stattdessen nur für den einzelnen Benutzer setzen. `get_config` zeigt dann zwar den neuen Wert, das Anlegen über die REST-API wurde aber trotzdem mit 403 abgelehnt (beobachtet mit MantisBT 2.30-dev). Schwellenwerte, die als Liste von Stufen konfiguriert sind, etwa `[70, 90]`, enthalten die 75 nicht; bei Bedarf dort ergänzen.
+
+---
+
+### Projekt umbenennen
+
+Erfordert `manage_project_threshold` im Projekt. Lässt sich mit den Kategorie-Änderungen unten kombinieren.
+
+**Tool:** `update_project`
+
+**Parameter:**
++ `project_id` – numerische Projekt-ID (nicht `0`)
++ `name` – neuer Name, unter allen Projekten eindeutig
+
+**Request:**
+
+```json
+{
+  "project_id": 27,
+  "name": "Customer Self-Service"
+}
+```
+
+**Response:**
+
+```json
+{
+  "project_id": 27,
+  "name": "Customer Self-Service"
+}
+```
+
+---
+
 ### Projektkategorien anlegen und ändern
 
 Legt Kategorien an, benennt bestehende um oder deaktiviert sie und verknüpft Custom Fields mit dem Projekt – alles in einem Aufruf. Erfordert MantisBT 2.29 oder neuer und `manage_project_threshold`; zum Verknüpfen von Custom Fields wird außerdem `custom_field_link_threshold` benötigt. Für globale Kategorien (»Alle Projekte«) `project_id: 0` verwenden.
@@ -2647,7 +2749,7 @@ Legt Kategorien an, benennt bestehende um oder deaktiviert sie und verknüpft Cu
 }
 ```
 
-> **Hinweis:** Jeder Eintrag wird einzeln gesendet. Scheitert einer (etwa ein doppelter Kategoriename), gehen die übrigen trotzdem durch, und die Antwort meldet `add_categories_error`, `update_categories_error` oder `link_fields_error`. Eine Kategorie lässt sich nur über das Projekt ändern, zu dem sie gehört.
+> **Hinweis:** Jeder Eintrag wird einzeln gesendet. Scheitert einer (etwa ein doppelter Kategoriename), gehen die übrigen trotzdem durch, und die Antwort meldet `name_error`, `add_categories_error`, `update_categories_error` oder `link_fields_error`. Eine Kategorie lässt sich nur über das Projekt ändern, zu dem sie gehört.
 
 ---
 

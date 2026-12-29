@@ -71,7 +71,7 @@ export async function createMcpServer(
     console.error('[mantisbt-mcp] validation hints unavailable: the MCP SDK no longer has validateToolInput');
   }
 
-  // Tools register through a filter for MANTIS_TOOLSETS / MANTIS_DISABLE_DESTRUCTIVE;
+  // Tools register through a filter for MANTIS_TOOLSETS, MANTIS_DISABLE_DESTRUCTIVE and MANTIS_CREATE_PROJECT;
   // prompts and resources use the server directly.
   const tools = filterToolRegistration(server, startupConfig);
 

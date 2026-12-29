@@ -141,6 +141,11 @@ Praktische Beispiele für die Interaktion mit MantisBT über Claude, sobald der 
 
 > »Liste alle Kategorien im Backend-Projekt.«
 
+> »Lege ein privates Projekt ›Kundenportal‹ mit den Kategorien ›Frontend‹ und ›API‹ an.«
+> *(Erfordert `MANTIS_CREATE_PROJECT=true` und das Recht, Projekte anzulegen; Kategorien brauchen MantisBT 2.29 oder neuer.)*
+
+> »Benenne das Projekt ›Kundenportal‹ in ›Kunden-Selfservice‹ um.«
+
 > »Lege im Backend-Projekt die Kategorie ›Zahlungen‹ an und setze jdoe als Standard-Bearbeiter.«
 > *(Erfordert MantisBT 2.29 oder neuer.)*
 

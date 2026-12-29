@@ -22,7 +22,7 @@ function registerAll(server: unknown): void {
   registerSearchTools(s, client, makeMockStore(), makeMockEmbedder());
 }
 
-function visibleTools(filter: { toolsets: ReadonlySet<Toolset>; disableDestructive: boolean }): string[] {
+function visibleTools(filter: { toolsets: ReadonlySet<Toolset>; disableDestructive: boolean; createProject: boolean }): string[] {
   const server = new MockMcpServer();
   registerAll(filterToolRegistration(server as unknown as McpServer, filter));
   return server.registeredToolNames().sort();
@@ -70,28 +70,28 @@ describe('parseToolsets', () => {
 });
 
 describe('filterToolRegistration', () => {
-  it('hides nothing by default', () => {
+  it('hides nothing when all groups and create_project are enabled', () => {
     const server = new MockMcpServer();
     registerAll(server);
 
-    expect(visibleTools({ toolsets: ALL, disableDestructive: false })).toEqual(server.registeredToolNames().sort());
+    expect(visibleTools({ toolsets: ALL, disableDestructive: false, createProject: true })).toEqual(server.registeredToolNames().sort());
   });
 
   it('registers only the tools of the selected groups', () => {
-    const visible = visibleTools({ toolsets: new Set<Toolset>(['versions']), disableDestructive: false });
+    const visible = visibleTools({ toolsets: new Set<Toolset>(['versions']), disableDestructive: false, createProject: true });
 
     expect(visible).toEqual(['create_version', 'delete_version', 'release_version', 'update_version']);
   });
 
   it('hides a deprecated tool together with the group of its replacement', () => {
-    const visible = visibleTools({ toolsets: new Set<Toolset>(['notes']), disableDestructive: false });
+    const visible = visibleTools({ toolsets: new Set<Toolset>(['notes']), disableDestructive: false, createProject: true });
 
     expect(visible).toContain('add_note');
     expect(visible).not.toContain('list_notes');
   });
 
   it('MANTIS_DISABLE_DESTRUCTIVE hides every tool with destructiveHint, whatever the group', () => {
-    const visible = visibleTools({ toolsets: ALL, disableDestructive: true });
+    const visible = visibleTools({ toolsets: ALL, disableDestructive: true, createProject: true });
 
     for (const tool of ['delete_issue', 'delete_note', 'delete_file', 'remove_project_items', 'delete_version', 'remove_relationship', 'remove_monitor']) {
       expect(visible).not.toContain(tool);
@@ -99,15 +99,23 @@ describe('filterToolRegistration', () => {
     expect(visible).toContain('update_issue');
   });
 
+  it('hides only create_project without MANTIS_CREATE_PROJECT (#9077)', () => {
+    const all = visibleTools({ toolsets: ALL, disableDestructive: false, createProject: true });
+    const visible = visibleTools({ toolsets: ALL, disableDestructive: false, createProject: false });
+
+    expect(all).toContain('create_project');
+    expect(visible).toEqual(all.filter(name => name !== 'create_project'));
+  });
+
   it('passes everything except registerTool through to the real server', () => {
     const server = new MockMcpServer();
-    const filtered = filterToolRegistration(server as never, { toolsets: ALL, disableDestructive: false });
+    const filtered = filterToolRegistration(server as never, { toolsets: ALL, disableDestructive: false, createProject: true });
 
     expect((filtered as unknown as MockMcpServer).toolDescription).toBe(server.toolDescription);
   });
 
   it('throws when a tool without a group is registered', () => {
-    const filtered = filterToolRegistration(new MockMcpServer() as unknown as McpServer, { toolsets: ALL, disableDestructive: false });
+    const filtered = filterToolRegistration(new MockMcpServer() as unknown as McpServer, { toolsets: ALL, disableDestructive: false, createProject: true });
 
     expect(() => filtered.registerTool('brand_new_tool', { description: 'x' } as never, (async () => ({ content: [] })) as never))
       .toThrow(/brand_new_tool.*TOOL_GROUPS/);

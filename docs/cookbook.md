@@ -130,7 +130,7 @@ When `MANTIS_BASE_URL` ends with `/api/rest/index.php`, index.php routing is ena
 
 ### Offer only some tool groups
 
-By default all 44 tools are active (search off). Restrict them with `MANTIS_TOOLSETS` to keep the model's context shorter and load only what is needed for the task. Use `MANTIS_DISABLE_DESTRUCTIVE=true` to hide every destructive tool regardless of the active groups; `update_issue` then also rejects `remove_monitors`.
+By default 44 tools are active (search and `create_project` off). Restrict them with `MANTIS_TOOLSETS` to keep the model's context shorter and load only what is needed for the task. Use `MANTIS_DISABLE_DESTRUCTIVE=true` to hide every destructive tool regardless of the active groups; `update_issue` then also rejects `remove_monitors`.
 
 Valid group names: `issues`, `notes`, `links`, `files`, `projects`, `versions`, `meta`, `search`. An unknown name stops the server at startup with a message listing the valid ones. Deprecated tools belong to the same group as their replacement, except `attach_tags` and `detach_tag`, which stay in `links`. For the complete group-to-tool mapping see [Limit the offered tools in the README](../README.md#limit-the-offered-tools).
 
@@ -2609,6 +2609,108 @@ Version 7 deleted successfully.
 
 ---
 
+### Create a project
+
+Creates a new project. The tool is off by default: it is only offered when the server runs with `MANTIS_CREATE_PROJECT=true`, and MantisBT must allow the account to create projects (`create_project_threshold`, default: administrator). See [Allow a single account to create projects](#allow-a-single-account-to-create-projects).
+
+**Tool:** `create_project`
+
+**Parameters:**
++ `name` — project name, unique among all projects, at most 128 characters
++ `description` — _(optional)_ project description
++ `view_state` — _(optional)_ `"public"` or `"private"`; default: `default_project_view_status` of the installation, normally public
++ `status` — _(optional)_ `"development"` (default), `"release"`, `"stable"` or `"obsolete"`
++ `enabled` — _(optional)_ `false` creates the project disabled, default `true`
++ `inherit_global` — _(optional)_ whether the global categories are available, default `true`
+
+**Request:**
+
+```json
+{
+  "name": "Customer Portal",
+  "description": "Self-service portal for customers",
+  "view_state": "private"
+}
+```
+
+**Response:**
+
+```json
+{
+  "id": 27,
+  "name": "Customer Portal",
+  "description": "Self-service portal for customers",
+  "status": { "id": 10, "name": "development" },
+  "enabled": true,
+  "view_state": { "id": 50, "name": "private" },
+  "access_level": { "id": 70, "label": "manager" },
+  "inherit_global": true
+}
+```
+
+> **Note:** Project names are unique, also across projects you cannot see. Without manager access to the new project, for example a private one, MantisBT adds you to it as a member. The MCP server cannot delete projects; that takes the MantisBT web interface.
+
+#### Allow a single account to create projects
+
+By default only administrators may create projects. Neither lowering `create_project_threshold` to 70 (that allows every manager) nor making the account an administrator is necessary: an access level of its own between manager and administrator is enough.
+
+1. Add the level in `config/config_inc.php` of MantisBT and require it for creating projects. If your installation already changes the access levels, extend that list instead:
+
+```php
+$g_access_levels_enum_string = '10:viewer,25:reporter,40:updater,55:developer,70:manager,75:project_creator,90:administrator';
+$g_create_project_threshold = 75;
+```
+
+2. Give the level a name in `config/custom_strings_inc.php`, otherwise the web interface shows `@75@`:
+
+```php
+$s_access_levels_enum_string = '10:viewer,25:reporter,40:updater,55:developer,70:manager,75:project creator,90:administrator';
+```
+
+3. In the configuration report of the MantisBT administration (`adm_config_report.php`), delete existing entries for `create_project_threshold` and `access_levels_enum_string`: values in the database take precedence over the file.
+4. In the user management, give the account the global access level "project creator". Thresholds set to manager or lower still apply to it.
+5. Enable the tool in the `env` block of the MCP configuration and restart the client:
+
+```json
+"env": {
+  "MANTIS_CREATE_PROJECT": "true"
+}
+```
+
+> **Note:** Do not set `create_project_threshold` for the single user instead. `get_config` then shows the new value, but creating a project through the REST API was still denied with 403 (seen on MantisBT 2.30-dev). Thresholds that are configured as a list of levels, such as `[70, 90]`, do not include 75; add it there if needed.
+
+---
+
+### Rename a project
+
+Requires `manage_project_threshold` in the project. Can be combined with the category changes below.
+
+**Tool:** `update_project`
+
+**Parameters:**
++ `project_id` — numeric project ID (not `0`)
++ `name` — new name, unique among all projects
+
+**Request:**
+
+```json
+{
+  "project_id": 27,
+  "name": "Customer Self-Service"
+}
+```
+
+**Response:**
+
+```json
+{
+  "project_id": 27,
+  "name": "Customer Self-Service"
+}
+```
+
+---
+
 ### Add and change project categories
 
 Creates categories, renames or disables existing ones and links custom fields to the project in one call. Requires MantisBT 2.29 or newer and `manage_project_threshold`; linking custom fields also needs `custom_field_link_threshold`. Use `project_id: 0` for global categories ("All Projects").
@@ -2647,7 +2749,7 @@ Creates categories, renames or disables existing ones and links custom fields to
 }
 ```
 
-> **Note:** Each entry is sent on its own. If one fails (for example a duplicate category name), the others still go through and the response reports `add_categories_error`, `update_categories_error` or `link_fields_error`. A category can only be changed through the project it belongs to.
+> **Note:** Each entry is sent on its own. If one fails (for example a duplicate category name), the others still go through and the response reports `name_error`, `add_categories_error`, `update_categories_error` or `link_fields_error`. A category can only be changed through the project it belongs to.
 
 ---
 

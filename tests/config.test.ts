@@ -388,6 +388,14 @@ describe('getStartupConfig()', () => {
     expect((await (await freshGetStartupConfig())()).statusAutomation).toBe(expected);
   });
 
+  // #9077
+  it.each([[undefined, false], ['false', false], ['true', true]])('MANTIS_CREATE_PROJECT=%s → %s', async (value, expected) => {
+    vi.stubEnv('MANTIS_CREATE_PROJECT', value);
+    vi.mocked(readFile).mockRejectedValue(new Error('ENOENT'));
+
+    expect((await (await freshGetStartupConfig())()).createProject).toBe(expected);
+  });
+
   it('rejects an unknown MANTIS_TOOLSETS group at startup', async () => {
     vi.stubEnv('MANTIS_TOOLSETS', 'issues,tickets');
     vi.mocked(readFile).mockRejectedValue(new Error('ENOENT'));

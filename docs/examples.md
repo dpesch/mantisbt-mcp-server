@@ -141,6 +141,11 @@ Practical examples of how to interact with MantisBT through Claude once the MCP 
 
 > "List all categories in the Backend project."
 
+> "Create a private project 'Customer Portal' and add the categories 'Frontend' and 'API'."
+> *(Requires `MANTIS_CREATE_PROJECT=true` and the right to create projects; categories need MantisBT 2.29 or newer.)*
+
+> "Rename the project 'Customer Portal' to 'Customer Self-Service'."
+
 > "Add the category 'Payments' to the Backend project and make jdoe its default assignee."
 > *(Requires MantisBT 2.29 or newer.)*
 

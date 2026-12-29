@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('node:fs/promises');
 
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, unlink, writeFile } from 'node:fs/promises';
 import { MantisClient } from '../../src/client.js';
 import { MetadataCache, type CachedMetadata } from '../../src/cache.js';
 import { registerProjectAdminTools } from '../../src/tools/project-admin.js';
@@ -58,8 +58,140 @@ function writtenCategories(): Record<number, Array<{ id: number; name: string }>
 }
 
 // ---------------------------------------------------------------------------
+// create_project (#9077)
+// ---------------------------------------------------------------------------
+
+describe('create_project', () => {
+  const created = {
+    id: 70, name: 'Webshop', description: '', enabled: true, inherit_global: true,
+    status: { id: 10, name: 'development', label: 'development' },
+    view_state: { id: 50, name: 'private', label: 'private' },
+    access_level: { id: 70, name: 'manager', label: 'manager' },
+    custom_fields: [], versions: [], categories: [{ id: 1, name: 'General' }],
+  };
+  const create = (args: Record<string, unknown>) => mockServer.callTool('create_project', args, { validate: true });
+
+  it('sends only the name when nothing else is given and returns the project', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(ok({ project: created }, 201));
+
+    const result = await create({ name: '  Webshop ' });
+
+    expect(result.isError).toBeUndefined();
+    expect(fetchCall(0)).toMatchObject({ method: 'POST', body: { name: 'Webshop' } });
+    expect(fetchCall(0).body).toEqual({ name: 'Webshop' });
+    expect(new URL(fetchCall(0).url).pathname).toMatch(/\/projects$/);
+    expect(parse(result)).toMatchObject({ id: 70, name: 'Webshop', inherit_global: true, view_state: { name: 'private' }, access_level: { id: 70 } });
+    expect(parse(result)).not.toHaveProperty('custom_fields');
+  });
+
+  it('sends status and view_state by ID, because MantisBT replaces unknown names silently', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(ok({ project: created }, 201));
+
+    await create({ name: 'Webshop', description: 'Shop', status: 'stable', view_state: 'private', enabled: 'false', inherit_global: false });
+
+    expect(fetchCall(0).body).toEqual({
+      name: 'Webshop', description: 'Shop', status: { id: 50 }, view_state: { id: 50 }, enabled: false, inherit_global: false,
+    });
+  });
+
+  it.each([
+    ['a missing name', {}],
+    ['a blank name', { name: '   ' }],
+    ['a name longer than the database column', { name: 'x'.repeat(129) }],
+    ['an unknown status', { name: 'x', status: 'nonsense' }],
+    ['an unknown view_state', { name: 'x', view_state: 'secret' }],
+  ])('rejects %s without a request', async (_name, args) => {
+    expect((await create(args)).isError).toBe(true);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('discards the metadata cache so that the project is found at once', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(ok({ project: created }, 201));
+    await create({ name: 'Webshop' });
+    expect(unlink).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    [400, 'Project name is not unique'],
+    [400, "A Project named 'Webshop' already exists"],
+    [409, 'Project name conflict'],
+  ])('says clearly that the name is taken (%s %s)', async (status, message) => {
+    vi.mocked(fetch).mockResolvedValueOnce(fail(status, message));
+
+    const result = await create({ name: 'Webshop' });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0]!.text).toContain('A project named "Webshop" already exists');
+    expect(unlink).not.toHaveBeenCalled();
+  });
+
+  it('names create_project_threshold when access is denied', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(fail(403, 'Access denied to create projects'));
+
+    const result = await create({ name: 'Webshop' });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0]!.text).toContain('create_project_threshold');
+    expect(result.content[0]!.text).toContain('set for this user only');
+  });
+
+  it('passes other errors on unchanged', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(fail(500, 'Database error'));
+    expect((await create({ name: 'Webshop' })).content[0]!.text).toBe('Error: MantisBT API error 500: Database error');
+  });
+});
+
+// ---------------------------------------------------------------------------
 // update_project
 // ---------------------------------------------------------------------------
+
+describe('update_project – name (#9077)', () => {
+  const update = (args: Record<string, unknown>) => mockServer.callTool('update_project', args, { validate: true });
+
+  it('renames the project and discards the metadata cache', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(ok({ project: { id: 7, name: 'Shop' } }));
+
+    const result = await update({ project_id: 7, name: ' Shop ' });
+
+    expect(fetchCall(0)).toMatchObject({ method: 'PATCH', body: { name: 'Shop' } });
+    expect(fetchCall(0).url).toMatch(/projects\/7$/);
+    expect(parse(result)).toEqual({ project_id: 7, name: 'Shop' });
+    expect(unlink).toHaveBeenCalledOnce();
+  });
+
+  it('works on servers older than 2.29', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(makeResponse(200, JSON.stringify({ project: { id: 7, name: 'Shop' } }), { 'X-Mantis-Version': '2.23.0' }));
+    expect(parse(await update({ project_id: 7, name: 'Shop' }))).toEqual({ project_id: 7, name: 'Shop' });
+  });
+
+  it('reports name_error next to the categories that went through', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(fail(400, 'Project name already exists'))
+      .mockResolvedValueOnce(ok({ category: category(10, 'Backend') }, 201));
+
+    const result = await update({ project_id: 7, name: 'Shop', add_categories: [{ name: 'Backend' }] });
+
+    expect(result.isError).toBeUndefined();
+    expect(parse(result)).toMatchObject({ project_id: 7, categories_added: [category(10, 'Backend')] });
+    expect(parse(result)['name_error']).toContain('A project named "Shop" already exists');
+  });
+
+  it('names manage_project_threshold when access is denied', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(fail(403, 'Access denied to update project'));
+
+    const result = await update({ project_id: 7, name: 'Shop' });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0]!.text).toContain('manage_project_threshold');
+  });
+
+  it('rejects renaming "All Projects" before any step', async () => {
+    const result = await update({ project_id: 0, name: 'Shop', add_categories: [{ name: 'Backend' }] });
+
+    expect(result.isError).toBe(true);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
 
 describe('update_project', () => {
   it('rejects a call with nothing to change', async () => {

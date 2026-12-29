@@ -13,7 +13,7 @@ Ein [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) Server, der
 ## Voraussetzungen
 
 + Node.js ≥ 22
-+ MantisBT-Installation mit aktivierter REST-API (ab Version 2.23); einige Tools erfordern MantisBT 2.29+ (`update_issue` mit `move_to_project`, `delete_file`, `update_project`, `remove_project_items`) – ab 2.29 sendet der Server den API-Token als `Authorization: Bearer`
++ MantisBT-Installation mit aktivierter REST-API (ab Version 2.23); einige Tools erfordern MantisBT 2.29+ (`update_issue` mit `move_to_project`, `delete_file`, Kategorien und Custom Fields in `update_project`, `remove_project_items`) – ab 2.29 sendet der Server den API-Token als `Authorization: Bearer`
 + MantisBT API-Token (unter *Mein Konto → API-Token* erstellen)
 
 ## Installation
@@ -91,6 +91,7 @@ npm run build
 | `MANTIS_UPLOAD_DIR` | – | – | Schränkt den `file_path` von `upload_file` auf dieses Verzeichnis ein (Pfad-Traversal via `../` und symbolische Links, die nach außen führen, werden blockiert; das Verzeichnis sollte für weniger vertrauenswürdige Nutzer nicht beschreibbar sein, denn ein Link, der zwischen Prüfung und Lesen ausgetauscht wird, fällt nicht auf). Im **stdio-Modus** ist `file_path` ohne diese Variable unbeschränkt – **das Setzen wird auch im stdio-Modus empfohlen** (siehe [Sicherheitshinweise](#sicherheitshinweise)); ab 2.0.0 ist `file_path` auch im stdio-Modus deaktiviert, solange sie nicht gesetzt ist. Im **HTTP-Modus** liest `file_path` aus dem Dateisystem des Servers und ist deshalb **deaktiviert, sofern diese Variable nicht gesetzt ist** – HTTP-Clients sollten stattdessen den Parameter `content` (Base64) verwenden. Für Anfragen mit eigenem MantisBT-Key bleibt `file_path` auch dann deaktiviert, weil sich alle Aufrufer das Verzeichnis teilen. |
 | `MANTIS_TOOLSETS` | – | – (alle) | Kommagetrennte Liste der anzubietenden Tool-Gruppen: `issues`, `notes`, `links`, `files`, `projects`, `versions`, `meta`, `search` (Groß-/Kleinschreibung egal). Nicht gesetzt oder leer bedeutet alle Gruppen. Die Gruppe `search` erfordert zusätzlich `MANTIS_SEARCH_ENABLED=true`; ohne die Gruppe wird das Such-Modul gar nicht gestartet. Ein unbekannter Gruppenname stoppt den Server beim Start mit einer Meldung, die die gültigen Namen auflistet. Siehe [Angebotene Tools einschränken](#angebotene-tools-einschränken) und das [Cookbook](docs/cookbook.de.md#nur-bestimmte-tool-gruppen-anbieten). |
 | `MANTIS_DISABLE_DESTRUCTIVE` | – | `false` | Auf `true` setzen, um alle destruktiven Tools auszublenden – `delete_issue`, `delete_note`, `delete_file`, `delete_version`, `remove_project_items`, `remove_relationship`, `remove_monitor` – unabhängig von den aktiven Gruppen. Ausgeblendete Tools werden nicht aufgelistet und liefern »Tool … not found«, wenn sie aufgerufen werden. `update_issue` lehnt dann auch `remove_monitors` ab. |
+| `MANTIS_CREATE_PROJECT` | – | `false` | Auf `true` setzen, um `create_project` anzubieten. Zusätzlich muss MantisBT dem Konto das Anlegen erlauben, standardmäßig dürfen das nur Administratoren. Wie es sich für ein einzelnes Konto freigeben lässt, steht im [Cookbook](docs/cookbook.de.md#einem-einzelnen-konto-das-anlegen-von-projekten-erlauben). |
 | `MANTIS_STATUS_AUTOMATION` | – | `true` | `update_issue` passt Status und Lösung an wie die Weboberfläche von MantisBT: Zuweisen setzt ein Issue auf »zugewiesen«, Erledigen ergänzt eine fehlende Lösung, Wiedereröffnen setzt »wiedereröffnet«. Mit `false` werden genau die übergebenen Felder gesendet. Siehe [Cookbook](docs/cookbook.de.md#statuswechsel-wie-in-der-weboberfläche). |
 
 **»Missing required MantisBT configuration«, obwohl die Variablen gesetzt sind?** MCP-Clients mit grafischer Oberfläche lesen Shell-Dateien wie `.bashrc` oder `.zshrc` nicht, dort exportierte Variablen erreichen den Server also nie. Die Werte gehören in den `env`-Block der MCP-Konfiguration des Clients (siehe [Installation](#installation)), danach den Client neu starten.
@@ -110,12 +111,12 @@ Ausgeblendete Tools werden nicht aufgelistet und liefern »Tool … not found«,
 | `notes` | `add_note`, `delete_note`¹ |
 | `links` | `add_relationship`, `remove_relationship`¹, `list_tags`, `attach_tags`†, `detach_tag`† |
 | `files` | `upload_file`, `delete_file`¹ |
-| `projects` | `list_projects`, `get_project`, `update_project`, `remove_project_items`¹, `list_filters`, `get_project_categories`†, `get_project_users`†, `get_project_versions`†, `find_project_member`† |
+| `projects` | `list_projects`, `get_project`, `create_project`³, `update_project`, `remove_project_items`¹, `list_filters`, `get_project_categories`†, `get_project_users`†, `get_project_versions`†, `find_project_member`† |
 | `versions` | `create_version`, `update_version`, `delete_version`¹, `release_version`† |
 | `meta` | `get_metadata`, `get_issue_schema`, `get_config`, `get_version`, `get_current_user`, `get_metadata_full`†, `sync_metadata`†, `get_search_index_status`† ², `get_issue_fields`†, `get_issue_enums`†, `get_mcp_version`†, `get_mantis_version`†, `list_languages`† |
 | `search` | `search_issues`, `rebuild_search_index` ² |
 
-¹ wird von `MANTIS_DISABLE_DESTRUCTIVE=true` ausgeblendet · † veraltet, wird in 2.0.0 entfernt · ² erfordert zusätzlich `MANTIS_SEARCH_ENABLED=true`; ohne die Gruppe `search` wird das Such-Modul gar nicht gestartet
+¹ wird von `MANTIS_DISABLE_DESTRUCTIVE=true` ausgeblendet · † veraltet, wird in 2.0.0 entfernt · ² erfordert zusätzlich `MANTIS_SEARCH_ENABLED=true`; ohne die Gruppe `search` wird das Such-Modul gar nicht gestartet · ³ nur mit `MANTIS_CREATE_PROJECT=true`
 
 Veraltete Tools gehören zur gleichen Gruppe wie ihr Ersatz – eine Gruppe zu deaktivieren blendet sowohl den alten als auch den neuen Namen aus. Ausnahme: `attach_tags` und `detach_tag` bleiben bis zu ihrer Entfernung in `links`, `update_issue` mit `add_tags` / `remove_tags` gehört dagegen zu `issues`.
 
@@ -213,7 +214,8 @@ Veraltete Tools gehören zur gleichen Gruppe wie ihr Ersatz – eine Gruppe zu d
 |---|---|
 | `list_projects` | Alle zugänglichen Projekte auflisten; gibt normalisierte Projektdaten zurück (konsistent mit dem Metadaten-Cache) |
 | `get_project` | Stammdaten eines Projekts (id, name, status, enabled, Unterprojekte) sowie auf Anfrage Kategorien, Benutzer und/oder Versionen in einem Aufruf; `access_level` und `member_query` implizieren `users`; `obsolete`/`inherit` implizieren `versions` |
-| `update_project` | Kategorien anlegen (`add_categories`), umbenennen, neu zuweisen oder deaktivieren (`update_categories`) und Custom Fields verknüpfen (`link_fields`); `project_id: 0` adressiert globale Kategorien; erfordert MantisBT 2.29 oder neuer und `manage_project_threshold`; `link_fields` braucht zusätzlich `custom_field_link_threshold` |
+| `create_project` | Projekt anlegen; nur `name` ist Pflicht, optional `description`, `view_state`, `status`, `enabled` und `inherit_global`; wird nur mit `MANTIS_CREATE_PROJECT=true` angeboten; erfordert `create_project_threshold` (MantisBT-Standard: Administrator) |
+| `update_project` | Projekt umbenennen (`name`), Kategorien anlegen (`add_categories`), umbenennen, neu zuweisen oder deaktivieren (`update_categories`) und Custom Fields verknüpfen (`link_fields`); `project_id: 0` adressiert globale Kategorien; erfordert `manage_project_threshold` und, außer zum Umbenennen des Projekts, MantisBT 2.29 oder neuer; `link_fields` braucht zusätzlich `custom_field_link_threshold` |
 | `remove_project_items` | Kategorien dauerhaft löschen (`delete_categories`) und Custom Fields vom Projekt lösen (`unlink_fields`); erfordert MantisBT 2.29 oder neuer und `manage_project_threshold`; wird von `MANTIS_DISABLE_DESTRUCTIVE=true` ausgeblendet |
 | `get_project_versions` | **Veraltet:** stattdessen `get_project` mit `include: ["versions"]` verwenden – wird in 2.0.0 entfernt |
 | `create_version` | Neue Version in einem Projekt erstellen; gibt das erstellte Versionsobjekt zurück (id, name, description, released, obsolete, timestamp); erfordert `manage_project_threshold` (Standard: Manager) |

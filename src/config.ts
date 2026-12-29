@@ -53,6 +53,8 @@ export interface StartupConfig {
   toolsets: ReadonlySet<Toolset>;
   /** Hide tools with destructiveHint (MANTIS_DISABLE_DESTRUCTIVE=true). */
   disableDestructive: boolean;
+  /** Offer create_project (MANTIS_CREATE_PROJECT=true); off by default. */
+  createProject: boolean;
   /** update_issue adjusts status and resolution like the web interface (off: MANTIS_STATUS_AUTOMATION=false). */
   statusAutomation: boolean;
 }
@@ -175,6 +177,7 @@ function readNonCredentialConfig(): StartupConfig {
     testEnvironment: process.env.MCP_TEST_ENVIRONMENT === 'true',
     toolsets: parseToolsets(process.env.MANTIS_TOOLSETS),
     disableDestructive: process.env.MANTIS_DISABLE_DESTRUCTIVE === 'true',
+    createProject: process.env.MANTIS_CREATE_PROJECT === 'true',
     statusAutomation: process.env.MANTIS_STATUS_AUTOMATION !== 'false',
   };
 }
