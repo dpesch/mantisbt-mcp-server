@@ -533,7 +533,7 @@ Gibt nur Issues mit einem bestimmten Status zurück. Der Filter wird clientseiti
 
 > **Hinweis:** Kanonische Statusnamen (z.B. `"new"`, `"resolved"`) werden zur numerischen ID aufgelöst und per `issue.status.id` gefiltert – funktioniert auch auf lokalisierten Installationen, bei denen die API übersetzte Statusnamen zurückgibt. Direkt übergebene lokalisierte Namen (z.B. `"Neu"`) werden als Fallback über den Namen abgeglichen. Das Kürzel `"open"` (alle Status mit id < 80) steht unabhängig von der Installationssprache immer zur Verfügung.
 
-> **Hinweis:** Bei großen Projekten mit vielen Issues stattdessen einen vorgespeicherten MantisBT-Filter über `filter_id` verwenden – die clientseitige Filterung durchsucht nur die ersten 500 Issues (10 Seiten × 50).
+> **Hinweis:** Bei großen Projekten mit vielen Issues stattdessen einen vorgespeicherten MantisBT-Filter über `filter_id` verwenden – die clientseitige Filterung durchsucht nur die ersten 500 Issues (10 Seiten × 50). Mit `sort` werden alle passenden Issues durchsucht, siehe [Issues sortieren](#issues-sortieren).
 
 ---
 
@@ -631,6 +631,59 @@ Einen in MantisBT vorgespeicherten Filter anhand seiner ID verwenden. Dies ist d
 
 ---
 
+### Issues sortieren
+
+Gibt die passenden Issues in der gewünschten Reihenfolge zurück, z. B. die offenen Issues, die am längsten nicht mehr geändert wurden. Der MCP-Server sortiert selbst, weil die MantisBT-REST-API keine Sortierung unterstützt.
+
+**Tool:** `list_issues`
+
+**Parameter:**
++ `sort` – _(optional)_ `"id"`, `"updated_at"` (Alias `"last_updated"`), `"created_at"`, `"priority"`, `"severity"`, `"status"`, `"resolution"`, `"summary"`, `"category"`, `"handler"` oder `"reporter"`; andere Werte werden abgelehnt
++ `direction` – _(optional)_ `"ASC"` oder `"DESC"` (Standard); ohne `sort` gilt die Richtung für `"updated_at"`
++ alle Filter, `page`, `page_size` und `select` wie gewohnt
+
+**Request:**
+
+```json
+{
+  "project_id": 3,
+  "status": "open",
+  "sort": "updated_at",
+  "direction": "ASC",
+  "page_size": 2,
+  "select": "id,summary,updated_at"
+}
+```
+
+**Response:**
+
+```json
+{
+  "issues": [
+    {
+      "id": 212,
+      "summary": "Export drops the last CSV column",
+      "updated_at": "2024-03-11T09:14:52+01:00",
+      "view_url": "https://mantis.example.com/view.php?id=212"
+    },
+    {
+      "id": 347,
+      "summary": "Tooltip hidden behind the dialog",
+      "updated_at": "2024-06-02T16:40:07+02:00",
+      "view_url": "https://mantis.example.com/view.php?id=347"
+    }
+  ]
+}
+```
+
+> **Hinweis:** Priorität, Schweregrad, Status und Lösung werden nach ihrer numerischen ID sortiert, nicht nach dem Namen. Issues ohne Wert (z. B. ohne Bearbeiter) stehen in beiden Richtungen am Ende; bei gleichen Werten entscheidet die Issue-ID.
+
+> **Hinweis:** Ohne `sort` und `direction` steht das zuletzt geänderte Issue vorn. Ein gespeicherter Filter (`filter_id`) behält seine eigene Reihenfolge, solange keiner der beiden Parameter gesetzt ist.
+
+> **Hinweis:** Vor dem Sortieren werden alle passenden Issues geladen, höchstens 50.000 (etwa 1 s für 8.300 Issues); wird das Limit erreicht, enthält die Antwort `"truncated": true`. Ein `select` ohne lange Felder wie `description` oder `notes` spart eine Anfrage je zurückgegebenem Issue.
+
+---
+
 ### Issues je Status, Bearbeiter, Priorität oder Kategorie zählen
 
 Gibt die Anzahl der passenden Issues gruppiert nach einem einzelnen Feld zurück, anstatt einzelne Issues aufzulisten – deutlich weniger Tokens als das Lesen aller Seiten.
@@ -640,7 +693,7 @@ Gibt die Anzahl der passenden Issues gruppiert nach einem einzelnen Feld zurück
 **Parameter:**
 + `project_id` – _(optional)_ numerische Projekt-ID
 + `group_by` – `"status"`, `"handler"`, `"priority"` oder `"category"`
-+ `status`, `assigned_to`, `reporter_id`, Datumsfilter – _(optional)_ alle Filter greifen weiterhin; `page`, `page_size` und `select` werden ignoriert
++ `status`, `assigned_to`, `reporter_id`, Datumsfilter – _(optional)_ alle Filter greifen weiterhin; `page`, `page_size`, `select`, `sort` und `direction` werden ignoriert
 
 **Request:**
 

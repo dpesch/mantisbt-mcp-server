@@ -26,6 +26,8 @@ Practical examples of how to interact with MantisBT through Claude once the MCP 
 
 > "Show me the issues of my saved filter 'My open bugs'."
 
+> "Which five open issues in the Webshop project have been untouched the longest?"
+
 ---
 
 ### Creating issues

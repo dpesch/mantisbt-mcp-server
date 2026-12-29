@@ -533,7 +533,7 @@ Returns only issues with a specific status. The filter is applied client-side �
 
 > **Note:** Canonical status names (e.g. `"new"`, `"resolved"`) are resolved to their numeric ID and matched by `issue.status.id` — this works correctly even on localized installations where the API returns translated status names. Localized names passed directly (e.g. `"Neu"`) are matched by name as a fallback. The `"open"` shorthand (all statuses with id < 80) is always available regardless of installation language.
 
-> **Note:** For large projects with many issues, use a pre-saved MantisBT filter via `filter_id` instead — client-side filtering only scans the first 500 issues (10 pages × 50).
+> **Note:** For large projects with many issues, use a pre-saved MantisBT filter via `filter_id` instead — client-side filtering only scans the first 500 issues (10 pages × 50). With `sort` all matching issues are scanned, see [Sort issues](#sort-issues).
 
 ---
 
@@ -631,6 +631,59 @@ Use a pre-saved MantisBT filter by its ID. This is the recommended approach for 
 
 ---
 
+### Sort issues
+
+Returns the matching issues in the requested order, e.g. the open issues that have been untouched the longest. The MCP server sorts them itself, because the MantisBT REST API does not support sorting.
+
+**Tool:** `list_issues`
+
+**Parameters:**
++ `sort` — _(optional)_ `"id"`, `"updated_at"` (alias `"last_updated"`), `"created_at"`, `"priority"`, `"severity"`, `"status"`, `"resolution"`, `"summary"`, `"category"`, `"handler"` or `"reporter"`; other values are rejected
++ `direction` — _(optional)_ `"ASC"` or `"DESC"` (default); without `sort` it applies to `"updated_at"`
++ all filters, `page`, `page_size` and `select` as usual
+
+**Request:**
+
+```json
+{
+  "project_id": 3,
+  "status": "open",
+  "sort": "updated_at",
+  "direction": "ASC",
+  "page_size": 2,
+  "select": "id,summary,updated_at"
+}
+```
+
+**Response:**
+
+```json
+{
+  "issues": [
+    {
+      "id": 212,
+      "summary": "Export drops the last CSV column",
+      "updated_at": "2024-03-11T09:14:52+01:00",
+      "view_url": "https://mantis.example.com/view.php?id=212"
+    },
+    {
+      "id": 347,
+      "summary": "Tooltip hidden behind the dialog",
+      "updated_at": "2024-06-02T16:40:07+02:00",
+      "view_url": "https://mantis.example.com/view.php?id=347"
+    }
+  ]
+}
+```
+
+> **Note:** Priority, severity, status and resolution are sorted by their numeric ID, not by name. Issues without a value (e.g. no handler) come last in both directions; equal values are ordered by issue ID.
+
+> **Note:** Without `sort` and `direction` the last updated issue comes first. A saved filter (`filter_id`) keeps its own order unless one of the two is given.
+
+> **Note:** All matching issues are loaded before sorting, up to a limit of 50,000 (about 1 s for 8,300 issues); if the limit is reached, the response contains `"truncated": true`. A `select` without long fields such as `description` or `notes` saves one request per returned issue.
+
+---
+
 ### Count issues per status, handler, priority or category
 
 Returns the number of matching issues grouped by a single field instead of listing individual issues — far fewer tokens than reading all pages.
@@ -640,7 +693,7 @@ Returns the number of matching issues grouped by a single field instead of listi
 **Parameters:**
 + `project_id` — _(optional)_ numeric project ID
 + `group_by` — `"status"`, `"handler"`, `"priority"`, or `"category"`
-+ `status`, `assigned_to`, `reporter_id`, date filters — _(optional)_ all filters still apply; `page`, `page_size`, and `select` are ignored
++ `status`, `assigned_to`, `reporter_id`, date filters — _(optional)_ all filters still apply; `page`, `page_size`, `select`, `sort`, and `direction` are ignored
 
 **Request:**
 

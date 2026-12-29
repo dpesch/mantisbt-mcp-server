@@ -26,6 +26,8 @@ Praktische Beispiele für die Interaktion mit MantisBT über Claude, sobald der 
 
 > »Zeige mir die Issues meines gespeicherten Filters ›Meine offenen Bugs‹.«
 
+> »Welche fünf offenen Issues im Webshop-Projekt wurden am längsten nicht mehr geändert?«
+
 ---
 
 ### Issues erstellen

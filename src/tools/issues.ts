@@ -18,6 +18,7 @@ import { NO_AUTOMATION, statusAutomation, type StatusAutomation } from '../statu
 import { deprecationNote, REMOVAL_VERSION } from '../deprecation.js';
 import { requiresMantis229 } from '../mantis-features.js';
 import { StepReport, messageOf } from '../step-report.js';
+import { ISSUE_SORT_FIELDS, UPDATED_AT_ALIAS, resolveIssueSort, sortIssues, type IssueSort } from '../issue-sort.js';
 
 function errorText(msg: string): string {
   const vh = getVersionHint();
@@ -81,11 +82,25 @@ const GET_ISSUES_CONCURRENCY = 5;
 const GROUP_BY_FIELDS = ['status', 'handler', 'priority', 'category'] as const;
 type GroupByField = typeof GROUP_BY_FIELDS[number];
 
-// group_by scans every matching issue. MantisBT 2.28 does not cap page_size
+// group_by and sort scan every matching issue. MantisBT 2.28 does not cap page_size
 // and returns no total count; 1000 issues per page with a narrow select
 // scanned 7,700 issues in about 1 s. The cap guards against huge instances.
-const GROUP_BY_PAGE_SIZE = 1000;
-const GROUP_BY_MAX_PAGES = 50;
+const FULL_SCAN_PAGE_SIZE = 1000;
+const FULL_SCAN_MAX_PAGES = 50;
+const FULL_SCAN_LIMIT = (FULL_SCAN_PAGE_SIZE * FULL_SCAN_MAX_PAGES).toLocaleString('en-US');
+
+/** Fields small enough to load for every scanned issue; all others are fetched per page. */
+const SCAN_FIELDS: ReadonlySet<string> = new Set([
+  ...ISSUE_SORT_FIELDS, 'project', 'reproducibility', 'view_state', 'version', 'target_version', 'fixed_in_version',
+]);
+
+type ListParams = Record<string, string | number | undefined>;
+
+/** Without a saved filter, which has its own order, MantisBT returns the last updated issue first. */
+const returnsNewestFirst = (params: ListParams): boolean => params.filter_id === undefined;
+
+/** Field names of a comma-separated select. */
+const parseSelect = (select: string): string[] => select.split(',').map(f => f.trim()).filter(Boolean);
 
 interface IssueFilterOptions {
   status?: string;
@@ -130,10 +145,7 @@ function makeIssueFilter({ status, assigned_to, reporter_id, dateFilter }: Issue
       && (assigned_to === undefined || issue.handler?.id === assigned_to)
       && (reporter_id === undefined || issue.reporter?.id === reporter_id)
       && matchesDateFilter(issue, dateFilter),
-    /**
-     * MantisBT returns issues newest-first: once one is at or before
-     * updated_after, every following page is older too.
-     */
+    /** True for an issue at or before updated_after: in newest-first order every following page is older too. */
     olderThanUpdatedAfter: (issue: MantisIssue): boolean =>
       updatedAfterMs !== undefined && issue.updated_at !== undefined && new Date(issue.updated_at).getTime() <= updatedAfterMs,
   };
@@ -253,8 +265,8 @@ export function registerIssueTools(
   /**
    * Pages through GET /issues and hands every issue matching the client-side
    * filter to onMatch (return false to stop). Ends on a short page, or after
-   * the current page once MantisBT's newest-first order shows the rest is
-   * older than updated_after. Returns truncated when maxPages ended the scan
+   * the current page once newest-first order shows the rest is older than
+   * updated_after. Returns truncated when maxPages ended the scan
    * before either happened.
    *
    * select is the caller's projection. The filter reads its fields from each
@@ -262,14 +274,15 @@ export function registerIssueTools(
    * are fetched as well and removed again before onMatch sees the issue.
    */
   async function scanMatchingIssues(
-    params: Record<string, string | number | boolean | undefined>,
+    params: ListParams,
     select: string | undefined,
     filter: IssueFilter,
     pageSize: number,
     maxPages: number,
     onMatch: (issue: MantisIssue) => boolean | void,
   ): Promise<{ truncated: boolean }> {
-    const selected = select?.split(',').map(f => f.trim()).filter(Boolean);
+    const newestFirst = returnsNewestFirst(params);
+    const selected = select === undefined ? undefined : parseSelect(select);
     const extraFields = selected ? filter.fields.filter(f => !selected.includes(f)) : [];
     const fetchSelect = selected && [...selected, ...extraFields].join(',');
 
@@ -279,7 +292,7 @@ export function registerIssueTools(
       for (const issue of issues) {
         if (filter.matches(issue)) {
           if (onMatch(omitFields(issue, extraFields)) === false) return { truncated: false };
-        } else if (filter.olderThanUpdatedAfter(issue)) {
+        } else if (newestFirst && filter.olderThanUpdatedAfter(issue)) {
           stopAfterBatch = true; // finish the batch — items within it may still be newer
         }
       }
@@ -294,13 +307,13 @@ export function registerIssueTools(
    */
   async function groupIssues(
     groupBy: GroupByField,
-    params: Record<string, string | number | undefined>,
+    params: ListParams,
     filter: IssueFilter,
   ): Promise<{ group_by: GroupByField; total: number; truncated?: true; groups: IssueGroup[] }> {
     const groups = new Map<number | null, IssueGroup>();
     let total = 0;
 
-    const { truncated } = await scanMatchingIssues(params, `id,${groupBy}`, filter, GROUP_BY_PAGE_SIZE, GROUP_BY_MAX_PAGES, issue => {
+    const { truncated } = await scanMatchingIssues(params, `id,${groupBy}`, filter, FULL_SCAN_PAGE_SIZE, FULL_SCAN_MAX_PAGES, issue => {
       const ref: Partial<MantisIdName> | undefined = issue[groupBy];
       const key = ref?.id ?? null;
       let group = groups.get(key);
@@ -319,6 +332,51 @@ export function registerIssueTools(
 
     const sorted = [...groups.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
     return { group_by: groupBy, total, ...(truncated && { truncated: true as const }), groups: sorted };
+  }
+
+  /**
+   * One page of all matching issues in the requested order (list_issues sort).
+   * Every match is scanned with only the fields sorting needs; the issues of
+   * the page are then fetched with the caller's select. That second step is
+   * skipped when select holds only fields light enough for the scan.
+   * With presorted, MantisBT returns the requested order already: the scan
+   * ends once the page is full.
+   */
+  async function sortedIssuesPage(
+    order: IssueSort,
+    presorted: boolean,
+    params: ListParams,
+    select: string | undefined,
+    filter: IssueFilter,
+    page: number,
+    pageSize: number,
+  ): Promise<{ issues: MantisIssue[]; truncated?: true }> {
+    const selected = parseSelect(select ?? '');
+    const scanSuffices = selected.length > 0 && selected.every(f => SCAN_FIELDS.has(f));
+    const scanFields = [...new Set(['id', order.field, ...(scanSuffices ? selected : [])])];
+
+    const end = page * pageSize;
+    const matching: MantisIssue[] = [];
+    const { truncated } = await scanMatchingIssues(params, scanFields.join(','), filter, FULL_SCAN_PAGE_SIZE, FULL_SCAN_MAX_PAGES, issue => {
+      matching.push(issue);
+      return !presorted || matching.length < end;
+    });
+    const pageIssues = (presorted ? matching : sortIssues(matching, order)).slice(end - pageSize, end);
+
+    let issues: MantisIssue[];
+    if (scanSuffices) {
+      const baseUrl = await client.getBaseUrl();
+      issues = pageIssues.map(issue => enrichIssue(pickFields(issue, selected) as MantisIssue, baseUrl, issue.id));
+    } else {
+      const fetched = await runWithConcurrency(pageIssues.map(i => i.id), GET_ISSUES_CONCURRENCY, id =>
+        fetchIssue(id, select).catch(error => {
+          // Deleted since the scan — any other error must not shorten the list silently
+          if (error instanceof MantisApiError && error.statusCode === 404) return null;
+          throw error;
+        }));
+      issues = fetched.filter(i => i !== null);
+    }
+    return { issues, ...(truncated && { truncated: true as const }) };
   }
 
   /**
@@ -443,7 +501,7 @@ Use "file_id" together with "issue_id" to read one attachment instead of the iss
     'list_issues',
     {
       title: 'List Issues',
-      description: 'List MantisBT issues with optional filtering. Returns a paginated list of issues. Use the "select" parameter to limit returned fields and reduce response size significantly.\n\nNote: "assigned_to", "reporter_id", "status", and date filters are applied client-side (the MantisBT REST API does not support these as server-side filters). When any of these filters are active the tool automatically fetches multiple pages internally until enough matching results are found (up to 500 issues scanned); if that limit ends the search before the page is full, the response contains "truncated": true. The "page" and "page_size" parameters refer to the resulting filtered list.\n\nTip for date queries: fetching with select="id,updated_at,created_at" plus a date filter is very compact and efficient.\n\nFor overviews use "group_by" ("status", "handler", "priority" or "category"): the server counts all matching issues itself and returns { group_by, total, groups: [{ id, name, label?, count }] } instead of an issue list — far fewer tokens than listing issues and counting them. All filters still apply. If the scan stops at its limit (' + (GROUP_BY_PAGE_SIZE * GROUP_BY_MAX_PAGES).toLocaleString('en-US') + ' issues), the response contains "truncated": true.',
+      description: 'List MantisBT issues with optional filtering. Returns a paginated list of issues. Use the "select" parameter to limit returned fields and reduce response size significantly.\n\nNote: "assigned_to", "reporter_id", "status", and date filters are applied client-side (the MantisBT REST API does not support these as server-side filters). When any of these filters are active the tool automatically fetches multiple pages internally until enough matching results are found (up to 500 issues scanned, unless sorted); if that limit ends the search before the page is full, the response contains "truncated": true. The "page" and "page_size" parameters refer to the resulting filtered list.\n\nWithout "sort" and "direction" issues come last updated first, or in the order stored in the saved filter ("filter_id"). With one of them the server loads all matching issues (up to ' + FULL_SCAN_LIMIT + ', otherwise "truncated": true), sorts them and returns the requested page — e.g. status: "open", sort: "updated_at", direction: "ASC" for the issue untouched for the longest time. A "select" without long fields such as description or notes is faster.\n\nTip for date queries: fetching with select="id,updated_at,created_at" plus a date filter is very compact and efficient.\n\nFor overviews use "group_by" ("status", "handler", "priority" or "category"): the server counts all matching issues itself and returns { group_by, total, groups: [{ id, name, label?, count }] } instead of an issue list — far fewer tokens than listing issues and counting them. All filters still apply. If the scan stops at its limit (' + FULL_SCAN_LIMIT + ' issues), the response contains "truncated": true.',
       inputSchema: z.object({
         project_id: z.coerce.number().int().positive().optional().describe('Filter by project ID'),
         page: z.coerce.number().int().positive().default(1).describe('Page number (default: 1)'),
@@ -451,11 +509,11 @@ Use "file_id" together with "issue_id" to read one attachment instead of the iss
         assigned_to: z.coerce.number().int().positive().optional().describe('Filter by handler/assignee user ID'),
         reporter_id: z.coerce.number().int().positive().optional().describe('Filter by reporter user ID'),
         filter_id: z.coerce.number().int().positive().optional().describe('Use a saved MantisBT filter ID'),
-        sort: z.string().optional().describe('Sort field (e.g. "last_updated", "id")'),
-        direction: z.enum(['ASC', 'DESC']).optional().describe('Sort direction'),
+        sort: z.enum([...ISSUE_SORT_FIELDS, UPDATED_AT_ALIAS]).optional().describe(`Sort field. "${UPDATED_AT_ALIAS}" is an alias of "updated_at". Priority, severity, status and resolution are sorted by their numeric ID, not by name. Issues without a value come last; equal values are ordered by issue ID.`),
+        direction: z.enum(['ASC', 'DESC']).optional().describe('Sort direction (default: "DESC"). Without "sort" it applies to "updated_at".'),
         select: z.string().optional().describe('Comma-separated list of fields to include in the response (server-side projection). Significantly reduces response size. Example: "id,summary,status,priority,handler,updated_at"'),
         status: z.string().optional().describe('Filter issues by status name (e.g. "new", "feedback", "acknowledged", "confirmed", "assigned", "resolved", "closed") or use "open" as shorthand for all statuses with id < 80 (i.e. not yet resolved or closed). Applied client-side after fetching — when combined with pagination, a page may contain fewer results than page_size.'),
-        group_by: z.enum(GROUP_BY_FIELDS).optional().describe('Return counts per group instead of issues: "status", "handler", "priority" or "category". All matching issues are counted (page, page_size and select are ignored).'),
+        group_by: z.enum(GROUP_BY_FIELDS).optional().describe('Return counts per group instead of issues: "status", "handler", "priority" or "category". All matching issues are counted (page, page_size, select, sort and direction are ignored).'),
         ...dateFilterSchema,
       }),
       annotations: {
@@ -466,29 +524,30 @@ Use "file_id" together with "issue_id" to read one attachment instead of the iss
     },
     async ({ project_id, page, page_size, assigned_to, reporter_id, filter_id, sort, direction, select, status, group_by, updated_after, updated_before, created_after, created_before }) => {
       try {
-        const baseParams: Record<string, string | number | boolean | undefined> = {
-          project_id,
-          assigned_to,
-          reporter_id,
-          filter_id,
-          sort,
-          direction,
-          select,
-        };
+        const baseParams: ListParams = { project_id, assigned_to, reporter_id, filter_id };
 
         const dateFilter: DateFilter = { updated_after, updated_before, created_after, created_before };
         const filter = makeIssueFilter({ status, assigned_to, reporter_id, dateFilter });
 
         if (group_by) {
-          const grouped = await groupIssues(group_by, { project_id, assigned_to, reporter_id, filter_id }, filter);
+          const grouped = await groupIssues(group_by, baseParams, filter);
           return { content: [{ type: 'text', text: JSON.stringify(grouped, null, 2) }] };
+        }
+
+        const order = resolveIssueSort(sort, direction);
+        // With client-side filters even MantisBT's own order goes this way,
+        // because the listing below gives up after 500 issues.
+        const presorted = order?.field === 'updated_at' && order.direction === 'DESC' && returnsNewestFirst(baseParams);
+        if (order && (filter.active || !presorted)) {
+          const sorted = await sortedIssuesPage(order, presorted, baseParams, select, filter, page, page_size);
+          return { content: [{ type: 'text', text: JSON.stringify(sorted, null, 2) }] };
         }
 
         const baseUrl = await client.getBaseUrl();
 
         if (!filter.active) {
           // No client-side filtering — single API call, pass pagination as-is
-          const result = await client.get<MantisPaginatedIssues>('issues', { ...baseParams, page, page_size });
+          const result = await client.get<MantisPaginatedIssues>('issues', { ...baseParams, select, page, page_size });
           const enriched = { ...result, issues: result.issues?.map(i => enrichIssue(i, baseUrl)) };
           return {
             content: [{ type: 'text', text: JSON.stringify(enriched, null, 2) }],
