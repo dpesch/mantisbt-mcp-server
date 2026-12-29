@@ -89,6 +89,10 @@ Praktische Beispiele für die Interaktion mit MantisBT über Claude, sobald der 
 
 > »Welche Dateien sind an Issue #930 angehängt?«
 
+> »Lies das Fehlerlog an Issue #1042 und sag mir, was schiefgelaufen ist.«
+
+> »Sieh dir den Screenshot in Issue #930 an – bei welchem Feld steht der Fehler?«
+
 > »Lösche den veralteten Screenshot aus Issue #930.«
 > *(Erfordert MantisBT 2.29 oder neuer.)*
 

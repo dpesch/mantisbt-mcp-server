@@ -27,7 +27,7 @@ export function monitorsResponse(monitors: Array<{ id: number; name: string }>, 
 
 // Typ für das Result-Objekt das die Tools zurückgeben
 export interface ToolResult {
-  content: Array<{ type: string; text: string }>;
+  content: Array<{ type: string; text: string; data?: string; mimeType?: string }>;
   isError?: boolean;
 }
 

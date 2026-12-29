@@ -124,6 +124,18 @@ describe('get_issue', () => {
 // ---------------------------------------------------------------------------
 
 describe('get_issue – attachments', () => {
+  it('adds download_url to the attachments of a note', async () => {
+    vi.mocked(fetch).mockResolvedValue(makeResponse(200, JSON.stringify({
+      issues: [{ id: 42, notes: [{ id: 1, text: 'a', attachments: [{ id: 8, filename: 'log.txt', size: 10 }] }, { id: 2, text: 'b' }] }],
+    })));
+
+    const result = await mockServer.callTool('get_issue', { issue_id: 42 }, { validate: true });
+
+    const { notes } = JSON.parse(result.content[0]!.text) as { notes: Array<{ attachments?: Array<{ download_url: string }> }> };
+    expect(notes[0]!.attachments![0]!.download_url).toBe('https://mantis.example.com/file_download.php?file_id=8&type=bug');
+    expect(notes[1]).not.toHaveProperty('attachments');
+  });
+
   it('adds download_url to each attachment, also with select: "attachments"', async () => {
     vi.mocked(fetch).mockResolvedValue(makeResponse(200, JSON.stringify({
       issues: [{ attachments: [{ id: 7, filename: 'log.txt', size: 10, content_type: 'text/plain' }] }],

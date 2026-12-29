@@ -71,6 +71,7 @@ export interface MantisNote {
   date_submitted?: string;
   note_type?: number;
   note_attr?: string;
+  attachments?: MantisFile[];
   view_url?: string;
 }
 

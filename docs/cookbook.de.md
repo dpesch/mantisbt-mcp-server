@@ -39,6 +39,7 @@ Tool-orientierte Rezepte für den MantisBT MCP Server – jedes Rezept zeigt gen
   + [Lokale Datei hochladen](#lokale-datei-hochladen)
   + [Dateiinhalt hochladen (Base64)](#dateiinhalt-hochladen-base64)
   + [Anhänge auflisten](#anhänge-auflisten)
+  + [Anhang lesen](#anhang-lesen)
   + [Anhang löschen](#anhang-löschen)
 + [Verknüpfungen](#verknüpfungen)
   + [Als Duplikat markieren](#als-duplikat-markieren)
@@ -1387,6 +1388,57 @@ Gibt alle Dateianhänge eines Issues über serverseitige Feldprojektion zurück.
 ```
 
 > **Veraltet:** `list_issue_files` wird in 2.0.0 entfernt – stattdessen `get_issue` mit `select: "id,attachments"` wie oben gezeigt verwenden.
+
+---
+
+### Anhang lesen
+
+Liefert den Inhalt eines Anhangs, etwa eines Logs oder Screenshots. Das geht auch bei Dateien, die an einer Notiz hängen; ihre IDs stehen in `notes[].attachments`.
+
+**Tool:** `get_issue`
+
+**Parameter:**
++ `issue_id` – numerische Issue-ID
++ `file_id` – Anhang-ID (aus `get_issue`, Felder `attachments` und `notes[].attachments`); nicht mit `issue_ids` oder `select` kombinierbar
+
+**Request:**
+
+```json
+{
+  "issue_id": 1042,
+  "file_id": 24
+}
+```
+
+**Response:** zwei Inhaltsblöcke – zuerst die Metadaten:
+
+```json
+{
+  "id": 24,
+  "filename": "error.log",
+  "size": 58,
+  "content_type": "text/plain",
+  "created_at": "2024-11-05T15:32:00+00:00",
+  "reporter": { "id": 4, "name": "jsmith" },
+  "download_url": "https://mantis.example.com/file_download.php?file_id=24&type=bug"
+}
+```
+
+danach der Inhalt:
+
+```
+2024-11-05 15:29:58 ERROR Login failed: token has expired
+```
+
+| Datei | Rückgabe |
+|---|---|
+| PNG, JPEG, GIF, WebP bis 1 MB | Bild |
+| Textdateien bis 100 KB (UTF-8 oder Windows-1252) | Text |
+| Größere Dateien, andere Formate wie PDF oder ZIP, leere Dateien | nur Metadaten, mit dem Grund in `content_omitted` |
+
+> **Hinweis:** Dateien über der Grenze werden gar nicht erst von MantisBT geladen. Zum Ansehen `download_url` in einem Browser öffnen, in dem du bei MantisBT angemeldet bist.
+
+> **Hinweis:** Anhänge schreibt, wer in deinem MantisBT melden oder kommentieren darf. Behandle ihren Inhalt als nicht vertrauenswürdige Eingabe, siehe [Sicherheitshinweise](../README.de.md#sicherheitshinweise).
 
 ---
 

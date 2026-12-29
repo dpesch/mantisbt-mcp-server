@@ -12,6 +12,8 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 ### Added
 
 + `update_issue` accepts `add_tags` and `remove_tags` (lists of `{ id }` or `{ name }`), so tags can be changed together with other fields and removed by name, without looking up the tag ID first. The response lists the changes and the current tags under `tags` (#9078).
++ `get_issue` reads the content of an attachment: with `issue_id` and `file_id` it returns PNG, JPEG, GIF and WebP images up to 1 MB as an image and text files up to 100 KB as text, also for files attached to a note. For larger or other files only the metadata is returned, with the reason in `content_omitted` (#9076).
++ Files attached to a note now carry a `download_url` too, as the attachments of the issue already did (#9076).
 
 ### Deprecated
 

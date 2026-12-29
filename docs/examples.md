@@ -89,6 +89,10 @@ Practical examples of how to interact with MantisBT through Claude once the MCP 
 
 > "What files are attached to issue #930?"
 
+> "Read the error log attached to issue #1042 and tell me what went wrong."
+
+> "Look at the screenshot in issue #930 — which field shows the error?"
+
 > "Delete the outdated screenshot from issue #930."
 > *(Requires MantisBT 2.29 or newer.)*
 

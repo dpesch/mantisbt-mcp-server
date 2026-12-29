@@ -39,6 +39,7 @@ Tool-oriented recipes for the MantisBT MCP server — each recipe shows exactly 
   + [Upload a local file](#upload-a-local-file)
   + [Upload file content (base64)](#upload-file-content-base64)
   + [List attachments](#list-attachments)
+  + [Read an attachment](#read-an-attachment)
   + [Delete an attachment](#delete-an-attachment)
 + [Relationships](#relationships)
   + [Mark as duplicate](#mark-as-duplicate)
@@ -1387,6 +1388,57 @@ Returns all file attachments for an issue using server-side field projection. Ea
 ```
 
 > **Deprecated:** `list_issue_files` will be removed in 2.0.0 — use `get_issue` with `select: "id,attachments"` as shown above.
+
+---
+
+### Read an attachment
+
+Returns the content of one attachment, such as a log or a screenshot. This also works for files attached to a note; their IDs are in `notes[].attachments`.
+
+**Tool:** `get_issue`
+
+**Parameters:**
++ `issue_id` — numeric issue ID
++ `file_id` — attachment ID (from `get_issue`, fields `attachments` and `notes[].attachments`); cannot be combined with `issue_ids` or `select`
+
+**Request:**
+
+```json
+{
+  "issue_id": 1042,
+  "file_id": 24
+}
+```
+
+**Response:** two content blocks — first the metadata:
+
+```json
+{
+  "id": 24,
+  "filename": "error.log",
+  "size": 58,
+  "content_type": "text/plain",
+  "created_at": "2024-11-05T15:32:00+00:00",
+  "reporter": { "id": 4, "name": "jsmith" },
+  "download_url": "https://mantis.example.com/file_download.php?file_id=24&type=bug"
+}
+```
+
+then the content:
+
+```
+2024-11-05 15:29:58 ERROR Login failed: token has expired
+```
+
+| File | Returned as |
+|---|---|
+| PNG, JPEG, GIF, WebP up to 1 MB | image |
+| Text files up to 100 KB (UTF-8 or Windows-1252) | text |
+| Larger files, other formats such as PDF or ZIP, empty files | metadata only, with the reason in `content_omitted` |
+
+> **Note:** Files over the limit are not downloaded from MantisBT. To see them, open `download_url` in a browser where you are logged in to MantisBT.
+
+> **Note:** Attachments are written by whoever can report or comment in your MantisBT. Treat their content as untrusted input, see [Security considerations](../README.md#security-considerations).
 
 ---
 
