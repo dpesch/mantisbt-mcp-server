@@ -1905,7 +1905,7 @@ Adds and/or removes watchers (monitors) of an issue in a single `update_issue` c
 }
 ```
 
-`monitors.current` always lists all remaining watchers. `monitors.added` lists names successfully added; `monitors.removed` lists names successfully removed; `monitors.not_monitoring` lists names that were not watching and were therefore skipped. Adding or removing other users requires the `monitor_add_others_bug_threshold` / `monitor_delete_others_bug_threshold` access level. The steps run in order — move, `fields`, monitors, `note`. Once one of them succeeded, a later failure is reported inline as `fields_error`, `notes_error`, `monitors_error` or `note_error` (nothing is rolled back); only when every requested step failed does the call return an error.
+`monitors.current` always lists all remaining watchers. `monitors.added` lists names successfully added; `monitors.removed` lists names successfully removed; `monitors.not_monitoring` lists names that were not watching and were therefore skipped. Adding or removing other users requires the `monitor_add_others_bug_threshold` / `monitor_delete_others_bug_threshold` access level. The steps run in order — move, `fields`, monitors, `note`. Once one of them succeeded, a later failure is reported inline as `fields_error`, `notes_error`, `monitors_error` or `note_error` (nothing is rolled back); only when every requested step failed does the call return an error. If only some of the watcher changes went through, the response contains both `monitors` and `monitors_error`.
 
 ---
 

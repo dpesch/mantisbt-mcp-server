@@ -5,6 +5,7 @@ import type { MantisUser } from '../types.js';
 import { firstIssue, type IssueEnvelope } from '../issue-envelope.js';
 import { getVersionHint } from '../version-hint.js';
 import { deprecationNote } from '../deprecation.js';
+import { messageOf } from '../step-report.js';
 
 function errorText(msg: string): string {
   const vh = getVersionHint();
@@ -140,9 +141,10 @@ export interface MonitorChanges {
 /**
  * Applies a combined add/remove of monitors (update_issue add_monitors /
  * remove_monitors). Never throws: API errors and changes MantisBT silently
- * skipped are returned as `problems`. Adds run first; the resulting monitor
- * list is reused for the removal, so no extra GET is needed. `knownMonitors`
- * (e.g. from a preceding field PATCH) skips the GET when only removing.
+ * skipped are returned as `problems`, next to the changes that went through.
+ * Adds run first; the resulting monitor list is reused for the removal, so no
+ * extra GET is needed. `knownMonitors` (e.g. from a preceding field PATCH)
+ * skips the GET when only removing.
  */
 export async function applyMonitorChanges(
   client: MantisClient,
@@ -151,33 +153,42 @@ export async function applyMonitorChanges(
   remove: string[] | undefined,
   knownMonitors?: MantisUser[],
 ): Promise<{ changes?: MonitorChanges; problems: string[] }> {
-  const changes: MonitorChanges = { current: [] };
+  const result: Omit<MonitorChanges, 'current'> = {};
   const problems: string[] = [];
-  try {
-    let known = knownMonitors;
-    if (add) {
-      const result = await addMonitors(client, issueId, add);
-      changes.added = result.added;
-      changes.current = result.monitors.map(m => m.name);
-      known = result.monitors;
-      if (result.notAdded.length > 0) {
-        problems.push(`MantisBT did not add ${result.notAdded.join(', ')} as monitor(s) — ${NOT_ADDED_HINT}.`);
+  let current = knownMonitors;
+
+  if (add) {
+    try {
+      const { added, notAdded, monitors } = await addMonitors(client, issueId, add);
+      result.added = added;
+      current = monitors;
+      if (notAdded.length > 0) {
+        problems.push(`MantisBT did not add ${notAdded.join(', ')} as monitor(s) — ${NOT_ADDED_HINT}`);
       }
+    } catch (error) {
+      problems.push(messageOf(error));
+      // Some users may have been added nevertheless, and the removal replaces the whole list
+      current = undefined;
     }
-    if (remove) {
-      const result = await removeMonitors(client, issueId, remove, known);
-      changes.removed = result.removed;
-      changes.not_monitoring = result.notMonitoring;
-      changes.current = result.monitors.map(m => m.name);
-      if (result.stillPresent.length > 0) {
-        problems.push(`${result.stillPresent.join(', ')} still monitor(s) the issue — ${STILL_PRESENT_HINT}.`);
-      }
-    }
-    return { changes, problems };
-  } catch (error) {
-    problems.push(error instanceof Error ? error.message : String(error));
-    return { problems };
   }
+
+  if (remove) {
+    try {
+      const { removed, notMonitoring, stillPresent, monitors } = await removeMonitors(client, issueId, remove, current);
+      result.removed = removed;
+      result.not_monitoring = notMonitoring;
+      current = monitors;
+      if (stillPresent.length > 0) {
+        problems.push(`${stillPresent.join(', ')} still monitor(s) the issue — ${STILL_PRESENT_HINT}`);
+      }
+    } catch (error) {
+      problems.push(messageOf(error));
+    }
+  }
+
+  // Without a problem there is always something to report, even if nothing had to change
+  const succeeded = problems.length === 0 || Boolean(result.added?.length || result.removed?.length);
+  return { ...(succeeded && { changes: { ...result, current: (current ?? []).map(m => m.name) } }), problems };
 }
 
 // ---------------------------------------------------------------------------

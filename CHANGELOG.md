@@ -23,6 +23,8 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 + `list_issues`: `sort` and `direction` had no effect, the last updated issue always came first. The MantisBT REST API does not support sorting, so the MCP server now loads all matching issues (up to 50,000, otherwise `"truncated": true`) and sorts them itself. Sortable are `id`, `updated_at` (alias `last_updated`), `created_at`, `priority`, `severity`, `status`, `resolution`, `summary`, `category`, `handler` and `reporter`; other values, which were ignored before, are now rejected. The default direction is `DESC` (#9145).
 + `list_issues`: `updated_after` together with a saved filter (`filter_id`) that is not ordered by last update could miss issues, also in the counts of `group_by` (#9145).
++ `update_issue`: when `add_monitors` succeeded but `remove_monitors` failed, or MantisBT added only some of the users, the call reported just an error if nothing else was changed. What went through is now listed under `monitors`, with the failure next to it in `monitors_error`. A failed `add_monitors` no longer prevents `remove_monitors` from running (#9144).
++ `update_issue` accepts `add_monitors` and `remove_monitors` as JSON strings too, as some MCP clients send lists (#9144).
 
 ### Documentation
 

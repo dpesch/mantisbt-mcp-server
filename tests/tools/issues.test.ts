@@ -1970,6 +1970,92 @@ describe('update_issue – monitors', () => {
     expect(fetchCall(1)).toMatchObject({ method: 'PATCH', body: { monitors: [{ id: 7 }] } });
   });
 
+  // #9144: what went through must be reported even if the monitors are the only step
+  describe('partial success', () => {
+    type Result = { monitors: { added?: string[]; removed?: string[]; current: string[] }; monitors_error: string };
+    const update = async (args: Record<string, unknown>) => {
+      const result = await mockServer.callTool('update_issue', { issue_id: 42, ...args }, { validate: true });
+      expect(result.isError, result.content[0]!.text).toBeUndefined();
+      return JSON.parse(result.content[0]!.text) as Result;
+    };
+    const denied = () => makeResponse(403, JSON.stringify({ message: 'Access denied' }));
+
+    it('reports the added monitors when the removal request fails', async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(monitorsResponse([JDOE, ASMITH], 201)).mockResolvedValueOnce(denied());
+
+      const parsed = await update({ add_monitors: ['jdoe'], remove_monitors: ['asmith'] });
+
+      expect(parsed.monitors).toEqual({ added: ['jdoe'], current: ['jdoe', 'asmith'] });
+      expect(parsed.monitors_error).toContain('Access denied');
+    });
+
+    it('reports the added monitors when MantisBT silently keeps the ones to remove', async () => {
+      vi.mocked(fetch)
+        .mockResolvedValueOnce(monitorsResponse([JDOE, ASMITH], 201))
+        .mockResolvedValueOnce(monitorsResponse([JDOE, ASMITH]));
+
+      const parsed = await update({ add_monitors: ['jdoe'], remove_monitors: ['asmith'] });
+
+      expect(parsed.monitors.added).toEqual(['jdoe']);
+      expect(parsed.monitors_error).toContain('monitor_delete_others_bug_threshold');
+    });
+
+    it('reports the added monitors when MantisBT skips some of them', async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(monitorsResponse([JDOE], 201));
+
+      const parsed = await update({ add_monitors: ['jdoe', 'asmith'] });
+
+      expect(parsed.monitors).toEqual({ added: ['jdoe'], current: ['jdoe'] });
+      expect(parsed.monitors_error).toContain('asmith');
+    });
+
+    it('still removes monitors when adding fails', async () => {
+      vi.mocked(fetch)
+        .mockResolvedValueOnce(denied())
+        .mockResolvedValueOnce(monitorsResponse([ASMITH]))
+        .mockResolvedValueOnce(monitorsResponse([]));
+
+      const parsed = await update({ add_monitors: ['jdoe'], remove_monitors: ['asmith'] });
+
+      expect(parsed.monitors).toEqual({ removed: ['asmith'], not_monitoring: [], current: [] });
+      expect(parsed.monitors_error).toContain('Access denied');
+    });
+
+    it('reads the monitors again before removing when adding fails after a field update', async () => {
+      // The removal replaces the whole list; the failed request may have added jdoe nevertheless
+      vi.mocked(fetch)
+        .mockResolvedValueOnce(monitorsResponse([ASMITH]))
+        .mockResolvedValueOnce(makeResponse(500, JSON.stringify({ message: 'failed' })))
+        .mockResolvedValueOnce(monitorsResponse([JDOE, ASMITH]))
+        .mockResolvedValueOnce(monitorsResponse([JDOE]));
+
+      const parsed = await update({ fields: { summary: 'x' }, add_monitors: ['jdoe'], remove_monitors: ['asmith'] });
+
+      expect(fetchCall(3)).toMatchObject({ method: 'PATCH', body: { monitors: [{ id: 7 }] } });
+      expect(parsed.monitors.current).toEqual(['jdoe']);
+    });
+
+    it('is an error when neither adding nor removing went through', async () => {
+      vi.mocked(fetch).mockImplementation(async () => denied());
+
+      const result = await mockServer.callTool('update_issue', { issue_id: 42, add_monitors: ['jdoe'], remove_monitors: ['asmith'] }, { validate: true });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0]!.text).toContain('Access denied');
+    });
+  });
+
+  it('accepts the lists as JSON strings', async () => {
+    const result = await mockServer.callTool(
+      'update_issue',
+      { issue_id: 42, add_monitors: '["jdoe"]', remove_monitors: '["asmith"]', dry_run: true },
+      { validate: true },
+    );
+
+    expect(result.isError).toBeUndefined();
+    expect(JSON.parse(result.content[0]!.text)).toMatchObject({ would_add_monitors: ['jdoe'], would_remove_monitors: ['asmith'] });
+  });
+
   it('rejects a user in both add_monitors and remove_monitors', async () => {
     const result = await mockServer.callTool(
       'update_issue',

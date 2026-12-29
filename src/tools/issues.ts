@@ -829,8 +829,8 @@ Steps run in order: move, fields, monitors, tags, note${automate ? ' (the note r
         issue_id: issueIdSchema.optional().describe('Numeric issue ID to update (required)'),
         id: issueIdSchema.optional().describe(deprecatedIssueParam('id')),
         move_to_project: z.preprocess(coerceJson, ref.optional()).describe('Move the issue to this project before any other step: { id } or { name }. Requires MantisBT 2.29 or newer. Use list_projects to find project IDs.'),
-        add_monitors: z.array(z.string().min(1)).min(1).optional().describe('MantisBT login names to add as monitors (watchers) of the issue'),
-        remove_monitors: z.array(z.string().min(1)).min(1).optional().describe('MantisBT login names to remove from the monitors of the issue; names that are not monitoring are ignored. Rejected when the server runs with MANTIS_DISABLE_DESTRUCTIVE=true'),
+        add_monitors: optionalList(z.string().min(1), 'MantisBT login names to add as monitors (watchers) of the issue'),
+        remove_monitors: optionalList(z.string().min(1), 'MantisBT login names to remove from the monitors of the issue; names that are not monitoring are ignored. Rejected when the server runs with MANTIS_DISABLE_DESTRUCTIVE=true'),
         add_tags: optionalList(tagRefSchema, 'Tags to attach, each as { id } or { name }; unknown names are created'),
         remove_tags: optionalList(tagRefSchema, 'Tags to detach, each as { id } or { name }; tags that are not attached are ignored'),
         dry_run: z.preprocess(coerceBool, z.boolean().optional()).describe('If true, return the patch payload that would be sent without actually updating the issue. Useful for previewing changes before committing them.'),
@@ -978,20 +978,12 @@ Steps run in order: move, fields, monitors, tags, note${automate ? ' (the note r
           // The PATCH response already holds the monitor list; MantisBT omits
           // the key when the issue has no monitors.
           const knownMonitors = latest ? latest.monitors ?? [] : undefined;
-          const { changes, problems } = await applyMonitorChanges(client, id, add_monitors, remove_monitors, knownMonitors);
-          if (changes) response['monitors'] = changes;
-          if (problems.length > 0) report.fail('monitors', 'changing monitors', problems.join(' '));
-          else report.succeed();
+          report.recordChanges('monitors', 'changing monitors', await applyMonitorChanges(client, id, add_monitors, remove_monitors, knownMonitors));
         }
 
         if (hasTagChanges) {
           const knownTags = latest ? latest.tags ?? [] : undefined;
-          const { changes, problems } = await applyTagChanges(client, id, add_tags, remove_tags, knownTags);
-          if (changes) {
-            response['tags'] = changes;
-            report.succeed();
-          }
-          if (problems.length > 0) report.fail('tags', 'changing tags', `${problems.join('; ')}.`);
+          report.recordChanges('tags', 'changing tags', await applyTagChanges(client, id, add_tags, remove_tags, knownTags));
         }
 
         if (note !== undefined && fieldsFailure !== undefined && fieldChanges.view_state !== undefined) {

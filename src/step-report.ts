@@ -57,12 +57,17 @@ export class StepReport {
   }
 
   /** Records a step over several entries: what went through under `resultKey`. */
-  record(step: string, what: string, resultKey: string, outcome: { done: unknown[]; problems: string[] }): void {
-    if (outcome.done.length > 0) {
+  record(step: string, what: string, resultKey: string, { done, problems }: { done: unknown[]; problems: string[] }): void {
+    this.recordChanges(step, what, { changes: done.length > 0 ? done : undefined, problems }, resultKey);
+  }
+
+  /** Records a step that may succeed in part: `changes` is set when something went through. */
+  recordChanges(step: string, what: string, { changes, problems }: { changes?: unknown; problems: string[] }, resultKey = step): void {
+    if (changes !== undefined) {
       this.succeed();
-      this.response[resultKey] = outcome.done;
+      this.response[resultKey] = changes;
     }
-    if (outcome.problems.length > 0) this.fail(step, what, `${outcome.problems.join('; ')}.`);
+    if (problems.length > 0) this.fail(step, what, `${problems.join('; ')}.`);
   }
 
   /** The tool result: the response, or an error when no step succeeded. */
