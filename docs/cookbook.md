@@ -1485,7 +1485,7 @@ then the content:
 
 | File | Returned as |
 |---|---|
-| PNG, JPEG, GIF, WebP up to 1 MB | image |
+| PNG, JPEG, GIF, WebP up to 2 MB | image |
 | Text files up to 100 KB (UTF-8 or Windows-1252) | text |
 | Larger files, other formats such as PDF or ZIP, empty files | metadata only, with the reason in `content_omitted` |
 

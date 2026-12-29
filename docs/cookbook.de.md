@@ -1485,7 +1485,7 @@ danach der Inhalt:
 
 | Datei | Rückgabe |
 |---|---|
-| PNG, JPEG, GIF, WebP bis 1 MB | Bild |
+| PNG, JPEG, GIF, WebP bis 2 MB | Bild |
 | Textdateien bis 100 KB (UTF-8 oder Windows-1252) | Text |
 | Größere Dateien, andere Formate wie PDF oder ZIP, leere Dateien | nur Metadaten, mit dem Grund in `content_omitted` |
 

@@ -6,7 +6,7 @@ import type { MantisFile, MantisIssue } from './types.js';
 // Content of a single attachment for get_issue with file_id (#9076)
 
 /** Upper limits, so that a large log or picture does not fill the model's context. */
-const IMAGE = { maxBytes: 1024 * 1024, tooLarge: 'The image is larger than 1 MB.' };
+const IMAGE = { maxBytes: 2 * 1024 * 1024, tooLarge: 'The image is larger than 2 MB.' };
 const TEXT = { maxBytes: 100 * 1024, tooLarge: 'The file is larger than 100 KB.' };
 
 export type AttachmentBlock =

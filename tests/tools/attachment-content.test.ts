@@ -92,7 +92,7 @@ describe('get_issue – file_id', () => {
 
   it.each([
     ['text over 100 KB', { size: 100 * KB + 1 }, '100 KB'],
-    ['an image over 1 MB', { filename: 'shot.png', content_type: 'image/png', size: KB * KB + 1 }, '1 MB'],
+    ['an image over 2 MB', { filename: 'shot.png', content_type: 'image/png', size: 2 * KB * KB + 1 }, '2 MB'],
   ])('does not download %s', async (_label, file, limit) => {
     mockFile(file);
 
@@ -102,6 +102,12 @@ describe('get_issue – file_id', () => {
     expect(result.content).toHaveLength(1);
     expect(metaOf(result)['content_omitted']).toContain(limit);
     expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1);
+  });
+
+  it('accepts an image of exactly 2 MB', async () => {
+    mockFile({ filename: 'shot.png', content_type: 'image/png' }, Buffer.concat([PNG, Buffer.alloc(2 * KB * KB - PNG.length)]));
+
+    expect((await read()).content[1]).toMatchObject({ type: 'image', mimeType: 'image/png' });
   });
 
   it('accepts text of exactly 100 KB', async () => {

@@ -12,7 +12,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 ### Added
 
 + `update_issue` accepts `add_tags` and `remove_tags` (lists of `{ id }` or `{ name }`), so tags can be changed together with other fields and removed by name, without looking up the tag ID first. The response lists the changes and the current tags under `tags` (#9078).
-+ `get_issue` reads the content of an attachment: with `issue_id` and `file_id` it returns PNG, JPEG, GIF and WebP images up to 1 MB as an image and text files up to 100 KB as text, also for files attached to a note. For larger or other files only the metadata is returned, with the reason in `content_omitted` (#9076).
++ `get_issue` reads the content of an attachment: with `issue_id` and `file_id` it returns PNG, JPEG, GIF and WebP images up to 2 MB as an image and text files up to 100 KB as text, also for files attached to a note. For larger or other files only the metadata is returned, with the reason in `content_omitted` (#9076).
 + Files attached to a note now carry a `download_url` too, as the attachments of the issue already did (#9076).
 + New tool `create_project` (group `projects`) creates a project. Only `name` is required; `description`, `view_state`, `status`, `enabled` and `inherit_global` are optional. The tool is off by default and only offered with the new environment variable `MANTIS_CREATE_PROJECT=true`. It requires the `create_project_threshold` access level, in MantisBT administrator by default; the cookbook shows how to allow it for a single account (#9077).
 + `update_project` renames a project with `name` (#9077).
